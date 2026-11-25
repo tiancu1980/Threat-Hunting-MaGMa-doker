@@ -1,0 +1,10 @@
+.git
+*.md
+*.db
+*.db-wal
+*.db-shm
+config/
+sync/
+__pycache__/
+CLAUDE.md
+.claude/

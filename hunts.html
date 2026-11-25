@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hunts · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/refs-base.js"></script>
+<script src="js/app.js?v=8"></script>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead">
+    <h1>Threat Hunts</h1>
+    <span class="sub" id="scope-note"></span>
+  </div>
+  <div class="card">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <input type="text" id="q" class="f" placeholder="Search id, subject, hypothesis…" style="max-width:320px">
+      <select id="f-l1" class="f" style="max-width:220px"><option value="">All L1</option></select>
+      <select id="f-st" class="f" style="max-width:160px">
+        <option value="">All statuses</option><option>new</option><option>proposal</option><option>refining</option><option>finalized</option>
+      </select>
+      <span class="hint" id="cnt" style="align-self:center;color:var(--muted)"></span>
+    </div>
+    <div class="scroll">
+      <table><thead><tr>
+        <th>ID</th><th>Subject</th><th>L1 → L2</th><th>MITRE</th><th>Status</th><th>Due</th><th>Date</th><th>Hrs</th><th>Runs</th><th>Last run</th><th>Res</th><th>Inc</th>
+      </tr></thead><tbody id="rows"></tbody></table>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc;
+  const today = () => new Date().toISOString().slice(0, 10);
+  const L1 = ['Reconnaissance', 'Delivery', 'Exploitation', 'Installation', 'Command & Control', 'Actions on Objectives'];
+  const L1CODE = { 'Reconnaissance': 'RE', 'Delivery': 'DE', 'Exploitation': 'EX', 'Installation': 'IN', 'Command & Control': 'CC', 'Actions on Objectives': 'AO' };
+  const tip = k => App.tip(k); // shared TIPS + floating bubble in app.js
+  function l2Options(l1) {
+    const rows = (window.MAGMA_EMBEDDED && window.MAGMA_EMBEDDED.L2.rows) || [];
+    const code = L1CODE[l1] || '';
+    const base = rows.filter(r => !String(r[2]).startsWith('=') && r[2] && String(r[2]).slice(0, 2) === code)
+      .map(r => r[2] + ' — ' + r[3]);
+    const custom = (App.refs('l2') || []).filter(r => String(r.name).slice(0, 2) === code)
+      .map(r => r.name + (r.desc ? ' — ' + r.desc : ''));
+    return base.concat(custom);
+  }
+  function refSel(kind, cur) {
+    const known = App.refs(kind);
+    const extra = (cur && !known.some(r => r.name === cur)) ? `<option selected>${E(cur)}</option>` : '';
+    return `<option value="">—</option>${extra}` + known.map(r => `<option${r.name === cur ? ' selected' : ''}>${E(r.name)}</option>`).join('');
+  }
+  function openDrawer(h) {
+    const editable = ['admin', 'manager', 'analyst'].includes(App.role());
+    const l2cur = h.l2id ? h.l2id + ' — ' + h.l2 : (h.l2 || '');
+    const l2opts = l2Options(h.l1 || L1[0]);
+    const l2Sel = `<option value="">—</option>` + (l2cur && !l2opts.includes(l2cur) ? `<option selected>${E(l2cur)}</option>` : '') + l2opts.map(x => `<option${x === l2cur ? ' selected' : ''}>${E(x)}</option>`).join('');
+    const canApprove = ['admin', 'manager'].includes(App.role());
+    const overdue = h.due && h.due < today() && h.status !== 'finalized';
+    const d = App.drawer(`
+      <h2>${E(h.id)}</h2><div class="sub">${E(h.subject)}</div>
+      <span class="pill ${E(h.status)}" style="margin-top:10px">${E(h.status)}</span>
+      ${App.maturity(h) !== 'new' ? `<span class="pill ${App.maturity(h)}" style="font-size:10px">${App.maturity(h)}</span>` : ''}
+      ${h.due ? `<div style="margin-top:8px;font-size:12px;color:${overdue ? 'var(--danger)' : 'var(--muted)'}">due ${E(h.due)}${overdue ? ' ' + App.icon('alert', 12) + ' overdue' : ''}</div>` : ''}
+      <div class="stepper">
+        ${['new', 'proposal', 'refining', 'finalized'].map(s => `<div class="step ${h.status === s ? 'cur' : ''}" ${editable ? `data-st="${s}" style="cursor:pointer" title="Set status → ${s}"` : ''}>${s}</div>`).join('')}
+      </div>
+      ${editable ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${h.status === 'new' ? `<button class="btn primary sm" id="init">${App.icon('play', 14)} Initialize → proposal</button>` : ''}
+        ${h.status === 'proposal' && h.approved ? `<button class="btn primary sm" id="adv">Advance → refining (run the hunt)</button>` : h.status === 'refining' ? `<button class="btn primary sm" id="adv">Advance → finalize</button>` : ''}
+        ${h.status === 'finalized' ? `<button class="btn ghost sm" id="back">${App.icon('refresh', 14)} Re-run hunt</button>` : h.status === 'refining' ? `<button class="btn ghost sm" id="back">Step back</button>` : ''}
+        ${!h.scheduled ? `<button class="btn ghost sm" id="q1">${App.icon('plus', 14)} queue next session</button>` : `<button class="btn ghost sm" id="q0">${App.icon('minus', 14)} unqueue</button>`}
+        <button class="btn ghost sm" id="edit">${App.icon('pencil', 14)} Edit fields</button>
+      </div>` : ''}
+      ${h.status === 'proposal' ? (h.approved
+        ? '<div style="margin-top:8px"><span class="pill finalized" style="font-size:9px">' + App.icon('check', 12) + ' approved — ready to run</span></div>'
+        : canApprove ? '<div style="margin-top:8px"><button class="btn primary sm" id="appr">' + App.icon('check', 14) + ' Approve proposal</button></div>'
+        : '<div style="margin-top:8px;color:var(--warn);font-size:12px">' + App.icon('hourglass', 12) + ' awaiting manager approval — needed before the hunt can be run</div>') : ''}
+      ${editable && h.status === 'refining' ? `<div id="fin-form" style="margin-top:12px">
+        <div class="sub" style="margin-bottom:8px">Finalize — record the hunt outcome (totals accumulate over the hunt's life, dwell is averaged over runs):</div>
+        <div class="grid g2">
+          <div class="field"><label>Date completed${tip('date')}</label><input id="fin-date" type="date" class="f" value="${E(h.date) || ''}">
+            <div class="sub" style="font-size:11px;color:var(--muted)">blank = today</div></div>
+          <div class="field"><label>Time spent this run (h)${tip('time')}</label><input id="fin-time" type="number" class="f" min="0" step="0.5" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.time || 0} h recorded — this run is added</div></div>
+          <div class="field"><label>Results found${tip('res')}</label><input id="fin-res" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.results || 0} lifetime — new results are added</div></div>
+          <div class="field"><label>Dwell time this window (h)${tip('dwell')}</label><input id="fin-dwell" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.dwell || 0} h current — new window is averaged in</div></div>
+          <div class="field"><label>Incidents${tip('inc')}</label><input id="fin-incidents" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.incidents || 0} total — new are added</div></div>
+          <div class="field"><label>Use cases / rules updated${tip('uc')}</label><input id="fin-useCases" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.useCases || 0} total — new are added</div></div>
+          <div class="field"><label>Security recs${tip('rec')}</label><input id="fin-recs" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.recs || 0} total — new are added</div></div>
+          <div class="field"><label>Vulnerabilities${tip('vuln')}</label><input id="fin-vulns" type="number" class="f" min="0" value="0">
+            <div class="sub" style="font-size:11px;color:var(--muted)">${h.vulns || 0} total — new are added</div></div>
+        </div>
+        <button class="btn primary" id="fin-go" style="margin-top:10px">${App.icon('check', 14)} Finalize hunt</button>
+      </div>` : ''}
+      <dl class="kv" id="kv-view">
+        <dt>Proposed by${tip('pb')}</dt><dd>${E(h.proposedBy) || '—'}</dd>
+        <dt>Runs${tip('runs')}</dt><dd>${h.runs || 0} ${h.lastRun ? `· last run ${E(h.lastRun)} by ${E(h.lastRunBy) || '—'}` : '· never run'}</dd>
+        <dt>Kill chain${tip('l1')}</dt><dd>${E(h.l1)} → ${E(h.l2id || h.l2)}</dd>
+        <dt>Date completed${tip('date')}</dt><dd class="mono">${E(h.date) || '—'}</dd>
+        <dt>Time spent${tip('time')}</dt><dd>${h.time || 0} h</dd>
+        <dt>Results${tip('res')}</dt><dd>${h.results || 0}</dd>
+        <dt>Dwell time${tip('dwell')}</dt><dd>${h.dwell || 0} h</dd>
+        <dt>Incidents${tip('inc')}</dt><dd>${h.incidents || 0}</dd>
+        <dt>Use cases updated${tip('uc')}</dt><dd>${h.useCases || 0}</dd>
+        <dt>Security recs${tip('rec')}</dt><dd>${h.recs || 0}</dd>
+        <dt>Vulnerabilities${tip('vuln')}</dt><dd>${h.vulns || 0}</dd>
+        <dt>Scope${tip('scope')}</dt><dd>${E(h.scope) || '—'}</dd>
+        <dt>Data source${tip('ds')}</dt><dd>${E(h.dataSource) || '—'}</dd>
+        <dt>Technique${tip('tech')}</dt><dd>${E(h.technique) || '—'}</dd>
+        <dt>ML portfolio${tip('ml')}</dt><dd>${E(h.ml) || '—'}${h.ml ? ' <span class="pill scheduled" style="font-size:9px">ML</span>' : ''}</dd>
+        <dt>TH logic / query${tip('logic')}</dt><dd>${E(h.logic) || '—'}</dd>
+        <dt>MITRE ATT&amp;CK${tip('mitre')}</dt><dd>${E(h.mitre) || '—'}</dd>
+        <dt>Hypothesis${tip('hyp')}</dt><dd>${E(h.hypothesis) || '—'}</dd>
+        <dt>Comments${tip('com')}</dt><dd>${E(h.comments) || '—'}</dd>
+      </dl>
+      <div style="margin-top:14px">
+        <div class="sub" style="margin-bottom:8px;font-weight:700">ATT&CK tiles by kill chain stage</div>
+        <div id="tiles"></div>
+        <div id="atk-addrow" style="display:none;align-items:center;gap:8px;margin-top:8px">
+          <select id="atk-l1" class="f" style="width:auto;max-width:170px;flex-shrink:0">${L1.map(x => `<option${x === h.l1 ? ' selected' : ''}>${x}</option>`).join('')}</select>
+          <input id="atk-tech" type="text" class="f" placeholder="T1021.001 – technique…">
+          <button class="btn sm" id="atk-add" style="flex-shrink:0">${App.icon('plus', 14)} Add</button>
+        </div>
+      </div>
+      <div id="edit-form" style="display:none;margin-top:14px">
+        <div class="sub" style="margin-bottom:8px;font-weight:700">Edit hunt</div>
+        <div class="field"><label>Subject${tip('sub')}</label><input id="ed-sub" type="text" class="f" value="${E(h.subject) || ''}"></div>
+        <div class="grid g2">
+          <div class="field"><label>L1 Kill chain${tip('l1')}</label><select id="ed-l1" class="f">${L1.map(x => `<option${x === h.l1 ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+          <div class="field"><label>L2 Attack type${tip('l2')}</label><select id="ed-l2" class="f">${l2Sel}</select></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label>Date completed${tip('date')}</label><input id="ed-date" type="date" class="f" value="${E(h.date) || ''}"></div>
+          <div class="field"><label>Due date${tip('due')}</label><input id="ed-due" type="date" class="f" value="${E(h.due) || ''}"></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label>Scope${tip('scope')}</label><select id="ed-scope" class="f">${refSel('scope', h.scope)}</select></div>
+          <div class="field"><label>Data source${tip('ds')}</label><select id="ed-ds" class="f">${refSel('data', h.dataSource)}</select></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label>Technique${tip('tech')}</label><select id="ed-tech" class="f">${refSel('tech', h.technique)}</select></div>
+          <div class="field"><label>ML portfolio${tip('ml')}</label><select id="ed-ml" class="f">${refSel('ml', h.ml)}</select></div>
+        </div>
+        <div class="sub" style="margin:4px 0 8px;font-weight:700">Run stats — update after every run (results + timeframe)</div>
+        <div class="grid g2">
+          <div class="field"><label>Time spent (h)${tip('time')}</label><input id="ed-time" type="number" class="f" min="0" step="0.5" value="${h.time || 0}"></div>
+          <div class="field"><label>Results found${tip('res')}</label><input id="ed-results" type="number" class="f" min="0" value="${h.results || 0}"></div>
+          <div class="field"><label>Dwell time (h)${tip('dwell')}</label><input id="ed-dwell" type="number" class="f" min="0" value="${h.dwell || 0}"></div>
+          <div class="field"><label>Incidents${tip('inc')}</label><input id="ed-incidents" type="number" class="f" min="0" value="${h.incidents || 0}"></div>
+          <div class="field"><label>Use cases / rules updated${tip('uc')}</label><input id="ed-useCases" type="number" class="f" min="0" value="${h.useCases || 0}"></div>
+          <div class="field"><label>Security recs${tip('rec')}</label><input id="ed-recs" type="number" class="f" min="0" value="${h.recs || 0}"></div>
+          <div class="field"><label>Vulnerabilities${tip('vuln')}</label><input id="ed-vulns" type="number" class="f" min="0" value="${h.vulns || 0}"></div>
+        </div>
+        <div class="field"><label>TH logic / query${tip('logic')}</label><textarea id="ed-logic" class="f">${E(h.logic) || ''}</textarea></div>
+        <div class="field"><label>MITRE ATT&amp;CK reference${tip('mitre')}</label><input id="ed-mitre" type="text" class="f" value="${E(h.mitre) || ''}"></div>
+        <div class="field"><label>Hypothesis${tip('hyp')}</label><textarea id="ed-hyp" class="f">${E(h.hypothesis) || ''}</textarea></div>
+        <div class="field"><label>Comments${tip('com')}</label><textarea id="ed-com" class="f">${E(h.comments) || ''}</textarea></div>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn primary" id="save-edit">${App.icon('check', 14)} Save changes</button><button class="btn ghost" id="cancel-edit">Cancel</button></div>
+      </div>`, () => {});
+    const find = () => App.hunts().find(x => x.id === h.id);
+    d.querySelectorAll('.step[data-st]').forEach(el => el.onclick = () => { const x = find(); if (x.status === el.dataset.st) return; App.saveHunt(Object.assign({}, x, { status: el.dataset.st })); window.toast(h.id + ' → ' + el.dataset.st); location.reload(); });
+    const appr = d.querySelector('#appr');
+    if (appr) appr.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { approved: true })); window.toast(h.id + ' approved — analyst can now run it'); location.reload(); };
+    const adv = d.querySelector('#adv');
+    if (adv) adv.onclick = () => {
+      if (h.status === 'proposal' && !h.approved) { window.toast('Awaiting manager approval first'); return; }
+      if (h.status === 'refining') {
+        // finalizing is recorded from the form below (results + time)
+        d.querySelector('#fin-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        App.setStatus(h.id, 'refining'); window.toast(h.id + ' → refining'); location.reload();
+      }
+    };
+    const fin = d.querySelector('#fin-go');
+    if (fin) fin.onclick = () => {
+      const x = find();
+      const num = id => Math.max(0, parseFloat(d.querySelector(id).value) || 0);
+      const rd = v => Math.round(v * 100) / 100;
+      // re-runs aggregate over the hunt lifetime: sums add, dwell averages, time adds
+      const upd = {
+        status: 'finalized',
+        date: d.querySelector('#fin-date').value.trim() || today(), // blank = present date
+        time: rd((x.time || 0) + num('#fin-time')),
+        results: (x.results || 0) + num('#fin-res'),
+        incidents: (x.incidents || 0) + num('#fin-incidents'),
+        useCases: (x.useCases || 0) + num('#fin-useCases'),
+        recs: (x.recs || 0) + num('#fin-recs'),
+        vulns: (x.vulns || 0) + num('#fin-vulns'),
+      };
+      const nd = num('#fin-dwell');
+      if (nd > 0) {
+        // shortcut: dwell windows counted by runs (per-window values not stored) — good enough while runs ≈ windows
+        const obs = x.dwell > 0 ? Math.max(x.runs || 0, 1) : 0;
+        upd.dwell = x.dwell > 0 ? rd(((x.dwell * obs) + nd) / (obs + 1)) : nd;
+      }
+      App.saveHunt(Object.assign({}, x, upd));
+      window.toast(h.id + ' → finalized'); location.reload();
+    };
+    const init = d.querySelector('#init');
+    if (init) init.onclick = () => { App.setStatus(h.id, 'proposal'); window.toast(h.id + ' initialized → proposal (proposed by ' + App.user() + ')'); location.reload(); };
+    const back = d.querySelector('#back');
+    if (back) back.onclick = () => {
+      if (h.status === 'finalized') { App.setStatus(h.id, 'refining'); window.toast(h.id + ' re-run started → refining (time will be added on finalize)'); }
+      else { App.setStatus(h.id, 'proposal'); window.toast(h.id + ' stepped back'); }
+      location.reload();
+    };
+    const q1 = d.querySelector('#q1');
+    if (q1) q1.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { scheduled: true, session: 'next' })); window.toast(h.id + ' queued'); location.reload(); };
+    const q0 = d.querySelector('#q0');
+    if (q0) q0.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { scheduled: false, session: '' })); window.toast(h.id + ' unqueued'); location.reload(); };
+    let editing = false;
+    const tiles = (h.attacks || []).map(t => ({ l1: t.l1 || h.l1, tech: t.tech || '' }));
+    function renderTiles() {
+      const box = d.querySelector('#tiles');
+      box.innerHTML = tiles.length ? tiles.map((t, i) => `
+        <div style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700">${E(t.l1)}</div>
+          <div style="font-size:12px;margin-top:2px;line-height:1.4">${E(t.tech)}${editing ? ` <button data-ati="${i}" title="Remove tile" style="background:none;border:none;color:var(--danger);cursor:pointer;float:right">${App.icon('x', 14)}</button>` : ''}</div>
+        </div>`).join('') : '<div style="font-size:12px;color:var(--muted)">No tiles yet.</div>';
+      box.querySelectorAll('[data-ati]').forEach(b => b.onclick = () => { tiles.splice(+b.dataset.ati, 1); renderTiles(); });
+    }
+    renderTiles();
+    const editBtn = d.querySelector('#edit');
+    if (editBtn) editBtn.onclick = () => {
+      editing = true;
+      d.querySelector('#kv-view').style.display = 'none';
+      d.querySelector('#edit-form').style.display = 'block';
+      d.querySelector('#atk-addrow').style.display = 'flex';
+      renderTiles();
+      d.querySelector('#edit-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const cancelEdit = d.querySelector('#cancel-edit');
+    if (cancelEdit) cancelEdit.onclick = () => {
+      editing = false;
+      d.querySelector('#kv-view').style.display = '';
+      d.querySelector('#edit-form').style.display = 'none';
+      d.querySelector('#atk-addrow').style.display = 'none';
+      renderTiles();
+    };
+    const saveEdit = d.querySelector('#save-edit');
+    if (saveEdit) saveEdit.onclick = () => {
+      const x = find();
+      const v = id => d.querySelector(id).value.trim();
+      const upd = {
+        subject: v('#ed-sub'),
+        l1: d.querySelector('#ed-l1').value,
+        due: v('#ed-due'), date: v('#ed-date'),
+        scope: d.querySelector('#ed-scope').value, dataSource: d.querySelector('#ed-ds').value,
+        technique: d.querySelector('#ed-tech').value, ml: d.querySelector('#ed-ml').value,
+        logic: d.querySelector('#ed-logic').value.trim(), mitre: v('#ed-mitre'),
+        hypothesis: d.querySelector('#ed-hyp').value.trim(), comments: d.querySelector('#ed-com').value.trim(),
+        attacks: tiles.filter(t => t.tech.trim()),
+      };
+      if (!upd.subject) { window.toast('Subject cannot be empty'); return; }
+      const l2v = d.querySelector('#ed-l2').value;
+      const p2 = l2v.indexOf(' — ');
+      upd.l2 = p2 < 0 ? l2v : l2v.slice(p2 + 3); upd.l2id = p2 < 0 ? '' : l2v.slice(0, p2);
+      ['time', 'results', 'dwell', 'incidents', 'useCases', 'recs', 'vulns'].forEach(k => { upd[k] = Math.max(0, parseFloat(d.querySelector('#ed-' + k).value) || 0); });
+      App.saveHunt(Object.assign({}, x, upd));
+      window.toast(h.id + ' saved'); location.reload();
+    };
+    const edL1 = d.querySelector('#ed-l1');
+    if (edL1) edL1.onchange = e => { d.querySelector('#ed-l2').innerHTML = '<option value="">—</option>' + l2Options(e.target.value).map(x => `<option>${E(x)}</option>`).join(''); };
+    const atkAdd = d.querySelector('#atk-add');
+    if (atkAdd) atkAdd.onclick = () => {
+      const tech = d.querySelector('#atk-tech').value.trim();
+      if (!tech) { window.toast('Enter a technique first'); return; }
+      tiles.push({ l1: d.querySelector('#atk-l1').value, tech });
+      d.querySelector('#atk-tech').value = '';
+      renderTiles();
+    };
+  }
+  function render() {
+    let list = App.hunts();
+    if (['sdm', 'sales'].includes(App.role())) { const a = App.assignments(App.user()); if (a.length) list = list.filter(h => a.includes(h.tenant)); }
+    const q = (document.getElementById('q').value || '').toLowerCase();
+    const l1 = document.getElementById('f-l1').value, st = document.getElementById('f-st').value;
+    document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
+    const l1s = [...new Set(list.map(h => h.l1).filter(Boolean))];
+    const sel = document.getElementById('f-l1');
+    if (sel.options.length <= 1 || l1s.join() !== [...sel.options].map(o => o.value).join()) {
+      sel.innerHTML = '<option value="">All L1</option>' + l1s.map(x => `<option value="${E(x)}">${E(x)}</option>`).join('');
+      sel.value = l1;
+    }
+    const rows = list
+      .filter(h => (!q || (h.id + ' ' + h.subject + ' ' + (h.hypothesis || '') + ' ' + (h.l3 || '') + ' ' + (h.logic || '')).toLowerCase().includes(q))
+        && (!l1 || h.l1 === l1) && (!st || h.status === st))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    document.getElementById('cnt').textContent = rows.length + ' of ' + list.length;
+    document.getElementById('rows').innerHTML = rows.map(h => {
+      const overdue = h.due && h.due < today() && h.status !== 'finalized';
+      return `<tr data-id="${E(h.id)}">
+        <td class="mono">${E(h.id)}</td><td>${E(h.subject)}</td>
+        <td>${E(h.l1)} → ${E(h.l2id || h.l2)}</td>
+        <td class="mono" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${E((h.mitre || '').slice(0, 48))}</td>
+        <td><span class="pill ${E(h.status)}">${E(h.status)}</span>${h.status === 'new' ? ` <a href="#${E(h.id)}" data-init="${E(h.id)}" style="font-size:10px" title="Initialize this hunt → proposal">${App.icon('play', 12)} initialize</a>` : ''}${h.status === 'proposal' ? (h.approved ? ' <span class="pill finalized" style="font-size:9px">approved</span>' : ' <span class="pill refining" style="font-size:9px">awaiting</span>') : ''}${App.maturity(h) !== 'new' ? ` <span class="pill ${App.maturity(h)}" style="font-size:9px">${App.maturity(h)}</span>` : ''}${h.scheduled ? ' <span class="pill scheduled">session</span>' : ''}</td>
+        <td class="mono" style="color:${overdue ? 'var(--danger)' : 'var(--muted)'}">${h.due ? E(h.due) + (overdue ? ' ' + App.icon('alert', 12) : '') : '—'}</td>
+        <td class="mono">${E(h.date) || '—'}</td><td class="mono">${h.time || 0} h${h.status === 'finalized' ? ` <a href="#${E(h.id)}" data-rerun="${E(h.id)}" style="font-size:10px" title="Re-run this hunt → refining">${App.icon('refresh', 12)} rerun</a>` : ''}</td><td class="mono">${h.runs || 0}</td><td class="mono" style="color:var(--muted)">${h.lastRun || '—'}</td><td>${h.results || 0}</td><td>${h.incidents || 0}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="12" style="color:var(--muted)">No hunts match.</td></tr>';
+    document.querySelectorAll('#rows tr[data-id]').forEach(tr => {
+      tr.onclick = () => {
+        const h = App.hunts().find(x => x.id === tr.dataset.id);
+        if (h) openDrawer(h);
+      };
+    });
+    // initialize link: → proposal (records who proposed), then reopen the drawer
+    document.querySelectorAll('[data-init]').forEach(a => a.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      App.setStatus(a.dataset.init, 'proposal');
+      history.replaceState(null, '', '#' + a.dataset.init);
+      const hh = App.hunts().find(x => x.id === a.dataset.init);
+      if (hh) openDrawer(hh);
+      window.toast(a.dataset.init + ' initialized → proposal (proposed by ' + App.user() + ')');
+    });
+    // rerun link: → refining, then reopen the drawer on the finalize form
+    document.querySelectorAll('[data-rerun]').forEach(a => a.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      App.setStatus(a.dataset.rerun, 'refining');
+      history.replaceState(null, '', '#' + a.dataset.rerun);
+      const h = App.hunts().find(x => x.id === a.dataset.rerun);
+      if (h) openDrawer(h);
+      window.toast(a.dataset.rerun + ' re-run started → refining (time will be added on finalize)');
+    });
+    if (location.hash) {
+      const h = App.hunts().find(x => x.id === location.hash.slice(1));
+      if (h) openDrawer(h);
+    }
+  }
+  App.seed().then(() => {
+    App.chrome(); render(); App.onchange(render);
+    ['q', 'f-l1', 'f-st'].forEach(id => document.getElementById(id).addEventListener('input', render));
+  });
+})();
+</script>
+</body>
+</html>

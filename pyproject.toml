@@ -1,0 +1,6 @@
+[project]
+name = "huntflow-web"
+version = "1.0.0"
+description = "HuntFlow threat-hunting app — self-contained Docker deployment (stdlib-only server + SQLite + Caddy)"
+requires-python = ">=3.10"
+dependencies = []

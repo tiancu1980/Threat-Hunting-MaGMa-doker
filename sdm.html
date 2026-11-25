@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDM View · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/app.js?v=8"></script>
+<style>
+  .kci { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:var(--radius);
+    padding:14px 16px; background:var(--surface); }
+  .kci .n { font-size:26px; font-weight:800; letter-spacing:-.02em; }
+  .kci .n small { font-size:13px; color:var(--muted); font-weight:600; }
+  .kci .t { font-size:12px; color:var(--muted); }
+  .sparklbl { font-size:11px; color:var(--muted); margin-top:4px; }
+</style>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead">
+    <h1>SDM View</h1>
+    <select id="scope" class="select" title="One customer or all (aggregated)"></select>
+    <span class="tip" data-tipkey="sScope" tabindex="0" aria-label="More information">i</span>
+    <span class="sub" id="scope-note"></span>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+  <div class="grid g4" style="margin-top:16px" id="kcis"></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card reveal">
+      <h3>Hunt activity <span class="tip" data-tipkey="cAct" tabindex="0" aria-label="More information">i</span> <span class="count" id="sp1-count">(12 months)</span></h3>
+      <div id="sp1"></div>
+    </div>
+    <div class="card reveal" style="animation-delay:80ms">
+      <h3>Effort vs allocation <span class="tip" data-tipkey="cEff" tabindex="0" aria-label="More information">i</span> <span class="count" id="sp2-count">(12 months)</span></h3>
+      <div id="sp2"></div>
+    </div>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>ATT&amp;CK coverage by tactic <span class="tip" data-tipkey="cTact" tabindex="0" aria-label="More information">i</span> <span class="count">(selected scope)</span></h3>
+    <div id="tactics"></div>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>Threat hunting process <span class="tip" data-tipkey="cProc" tabindex="0" aria-label="More information">i</span> <span class="count">TaHiTI</span></h3>
+    <div class="sub" style="margin-bottom:14px">What we started, what we are doing, what we completed for this customer.</div>
+    <div class="grid g3" id="process"></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h3>Recent hunts <span class="tip" data-tipkey="cRecent" tabindex="0" aria-label="More information">i</span> <span class="count">(last 10 · selected range)</span></h3>
+    <div class="scroll">
+      <table><thead><tr>
+        <th>ID</th><th>Subject</th><th>L1 → L2</th><th>Status</th><th>Date</th><th>Hrs<span class="tip" data-tipkey="sHours" tabindex="0" aria-label="More information">i</span></th><th>Incidents<span class="tip" data-tipkey="sIncidents" tabindex="0" aria-label="More information">i</span></th>
+      </tr></thead><tbody id="recent"></tbody></table>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc;
+  const MONTHS = n => { const out = [], now = new Date(); for (let i = n - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); out.push(d.toISOString().slice(0, 7)); } return out; };
+
+  function render() {
+    const body = document.querySelector('.page');
+    if (!['admin', 'sdm'].includes(App.role())) {
+      body.innerHTML = `<div class="card deny"><div class="code">403</div><p>The SDM view is for the <b>SDM</b> role (visible to Admin).</p></div>`;
+      return;
+    }
+    const t = App.tenant(), days = App.rangeDays(), role = App.role();
+    const assigned = role === 'sdm' ? App.assignments(App.user()) : [];
+    if (role === 'sdm' && assigned.length && !assigned.includes(t)) {
+      App.setTenant(App.assignments(App.user())[0]); return;
+    }
+    // scope: one customer (its real data) or all assigned customers (aggregated)
+    const allT = App.tenants();
+    const scopeList = assigned.length ? allT.filter(x => assigned.includes(x.id)) : allT;
+    const sc = localStorage.getItem('huntflow_scope');
+    const scope = sc && scopeList.some(x => x.id === sc) ? sc : 'all';
+    const tenants = scope === 'all' ? scopeList : scopeList.filter(x => x.id === scope);
+    const scopeSel = document.getElementById('scope');
+    scopeSel.innerHTML = '<option value="all">All customers (aggregated)</option>' +
+      scopeList.map(x => `<option value="${E(x.id)}" ${x.id === scope ? 'selected' : ''}>${E(x.name)}</option>`).join('');
+    const list = tenants.flatMap(x => App.hunts(x.id));
+    const k = tenants.reduce((a, x) => { const kk = App.kpis(x.id, days);
+      ['total', 'finalized', 'mature', 'refining', 'proposal', 'results', 'timeSpent', 'incidents', 'useCases', 'recs', 'vulns'].forEach(f => { a[f] = (a[f] || 0) + kk[f]; }); return a; }, {});
+    k.completionRate = k.total ? Math.round(k.finalized / k.total * 1000) / 10 : 0;
+    const dw = list.filter(h => h.dwell > 0);
+    k.avgDwell = dw.length ? Math.round(dw.reduce((x, h) => x + h.dwell, 0) / dw.length) : 0;
+    const tacts = new Set(); list.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(x => tacts.add(x)));
+    k.attckTechniques = tacts.size;
+    const s = scope === 'all' ? null : App.sla(scope);
+    const alloc = tenants.reduce((x, y) => x + App.slaMonthlyHours(y.id).total, 0);
+    const planned = tenants.reduce((x, y) => { const sl = App.sla(y.id); return x + App.runsPerMonth[sl.recurrence] * sl.concurrent; }, 0);
+    document.getElementById('scope-note').textContent =
+      (scope === 'all' ? 'All customers · ' + tenants.length : (tenants[0] || {}).name) + ' · ' + role +
+      (s ? ' · SLA ' + s.level + ' · ' + s.recurrence + ' ×' + s.concurrent + ' (' + s.hours + ' h/mo) · ad-hoc ' + s.adhoc.recurrence + ' ×' + s.adhoc.concurrent + ' (' + s.adhoc.hours + ' h/mo)' : '');
+
+    // window numbers follow the selected range; planned/allocated (monthly rates) scale with it
+    const runs = list.filter(h => h.date && App.inRange(h, days));
+    const spent = Math.round(runs.reduce((x, h) => x + (h.time || 0), 0));
+    const frac = days / 30, rangeLabel = days >= 1095 ? '3 years' : days >= 365 ? '1 year' : days + 'd';
+    const plannedW = Math.round(planned * frac), allocW = Math.round(alloc * frac * 10) / 10;
+
+    const tiles = [
+      ['Hunts', k.total, 'accent', 'layers', 'sHunts'],
+      ['Finalized', k.finalized, 'ok', 'check', 'sFinalized'],
+      ['Final (3+ runs)', k.mature, 'ok', 'star', 'sMature'],
+      ['Refining', k.refining, 'warn', 'pencil', 'sRefining'],
+      ['Proposal', k.proposal, '', 'plus', 'sProposal'],
+      ['Completion', k.completionRate + '%', 'accent', 'target', 'sCompletion'],
+      ['Hours spent', k.timeSpent, 'violet', 'timer', 'sHours'],
+      ['Avg dwell (h)', k.avgDwell, 'warn', 'clock', 'sDwell'],
+      ['Incidents', k.incidents, 'danger', 'alert', 'sIncidents'],
+      ['Use cases upd.', k.useCases, 'ok', 'refresh', 'sUseCases'],
+      ['Security recs', k.recs, 'violet', 'shield', 'sRecs'],
+      ['ATT&CK tactics', k.attckTechniques + '/14', 'accent', 'grid', 'sAttck'],
+      ['Allocated h/mo', alloc, 'warn', 'hourglass', 'sAlloc'],
+    ];
+    const box = document.getElementById('kpis');
+    box.innerHTML = tiles.map(([l, v, c, ic, tk], i) =>
+      `<div class="kpi ${c} reveal" style="animation-delay:${i * 35}ms"><div class="icon">${App.icon(ic, 18)}</div><div class="num" data-v="${v}">0</div><div class="lbl">${l}${App.tip(tk)}</div></div>`).join('');
+    box.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, el.dataset.v.includes('%') ? '%' : ''));
+
+    // KCI — key compliance indicators (this customer, or aggregated)
+    const slaPct = plannedW ? Math.min(999, Math.round(runs.length / plannedW * 1000) / 10) : 0;
+    const effPct = allocW ? Math.min(999, Math.round(spent / allocW * 1000) / 10) : 0;
+    const kci = (label, val, target, fmt, tk) => {
+      const ok = fmt === '%' ? val >= target : val === 0 ? true : val <= target;
+      return `<div class="kci reveal"><div><div class="t">${label}${App.tip(tk)}</div>
+        <div class="n" style="color:${ok ? 'var(--success)' : 'var(--warn, #d9a03f)'}">${val}${fmt || ''} <small style="color:var(--muted)">${fmt === '%' ? 'target ' + (target + '%') : ''}</small></div></div></div>`;
+    };
+    document.getElementById('kcis').innerHTML =
+      kci('SLA compliance — runs ' + rangeLabel + ' / ' + plannedW + ' planned', slaPct, 100, '%', 'kSla') +
+      kci('Efficiency — spent ' + spent + 'h / ' + allocW + 'h allocated', effPct, 60, '%', 'kEff') +
+      kci('Completion — ' + k.finalized + ' finalized of ' + k.total + ' (' + k.mature + ' final)', k.completionRate, 70, '%', 'kComp') +
+      kci('Backlog — unscheduled hunts', tenants.reduce((x, y) => x + App.backlog(y.id).length, 0), 0, '', 'kBacklog');
+
+    // sparklines: activity + effort vs monthly allocation (months follow the range)
+    const nMo = days > 365 ? 12 : Math.max(1, Math.ceil(days / 30));
+    ['sp1-count', 'sp2-count'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '(last ' + nMo + ' months)'; });
+    const months = MONTHS(nMo);
+    const byM = m => list.filter(h => h.date && h.date.slice(0, 7) === m);
+    const hrs = months.map(m => Math.round(byM(m).reduce((x, h) => x + (h.time || 0), 0)));
+    const mnames = months.map(m => new Date(m + '-02').toLocaleString('en', { month: 'short' }));
+    document.getElementById('sp1').innerHTML =
+      App.spark(months.map(m => byM(m).length), { w: 560, h: 70, stroke: 'var(--accent)', labels: true, xlabels: mnames }) +
+      `<div class="sparklbl">hunts per month (last ${nMo} mo)</div>`;
+    document.getElementById('sp2').innerHTML =
+      App.spark(hrs, { w: 560, h: 70, stroke: '#8b7cf6', labels: true, xlabels: mnames }) +
+      `<div class="sparklbl">hours per month · allocation ${alloc} h/mo</div>`;
+
+    // ATT&CK coverage by tactic (scoped)
+    const per = {};
+    list.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(ta => { per[ta] = (per[ta] || 0) + 1; }));
+    const mx = Math.max(1, ...Object.values(per));
+    document.getElementById('tactics').innerHTML = App.TACTICS.map(ta => {
+      const v = per[ta] || 0;
+      return `<div class="tacticrow"><div class="name">${E(ta)}</div>
+        <div class="track"><div class="fill" data-w="${v / mx * 100}"></div></div>
+        <div class="val">${v}</div></div>`;
+    }).join('');
+    requestAnimationFrame(() => document.querySelectorAll('#tactics .fill').forEach(f => f.style.width = f.dataset.w + '%'));
+
+    // TaHiTI process for this customer
+    const PHASES = [
+      ['I · Initiate', 'proposal', 'Trigger hunt → create abstract → backlog'],
+      ['II · Hunt', 'refining', 'Define / refine → execute'],
+      ['III · Finalize', 'finalized', 'Document → handover → backlog update'],
+    ];
+    document.getElementById('process').innerHTML = PHASES.map(([title, status, sub]) => {
+      const inPhase = list.filter(h => h.status === status || (status === 'proposal' && h.status === 'new'));
+      const rows = inPhase.slice(0, 5).map(h =>
+        `<div class="row-item" data-id="${E(h.id)}" style="padding:7px 10px">
+          <span class="pill ${E(h.status)}" style="font-size:9px">${E(h.status)}</span>
+          <div class="grow"><b>${E(h.id)}</b><div class="sub" style="font-size:11px">${E(h.subject)}</div></div></div>`).join('')
+        || '<div class="sub" style="color:var(--muted);padding:8px 10px;font-size:12px">None in this phase.</div>';
+      return `<div style="border:1px solid var(--border);border-radius:var(--radius);padding:12px;background:color-mix(in srgb, var(--accent) 4%, transparent)">
+        <div style="font-weight:800;margin-bottom:2px">${title}</div>
+        <div class="sub" style="font-size:11px;color:var(--muted);margin-bottom:10px">${sub}</div>${rows}
+        ${inPhase.length > 5 ? `<div class="sub" style="font-size:11px;color:var(--muted);padding:6px 10px">+ ${inPhase.length - 5} more…</div>` : ''}
+        <div class="sub" style="font-size:11px;color:var(--muted);padding:8px 10px 0;border-top:1px dashed var(--border);margin-top:8px">
+          ${status === 'finalized' ? App.icon('check', 12) + ' done: ' + inPhase.length : status === 'refining' ? App.icon('refresh', 12) + ' in progress: ' + inPhase.length : App.icon('plus', 12) + ' started / queued: ' + inPhase.length}</div></div>`;
+    }).join('');
+    document.querySelectorAll('#process .row-item').forEach(el => el.onclick = () => location.href = 'hunts.html#' + el.dataset.id);
+
+    // recent hunts — same range rule as the KPIs
+    const recent = list.filter(h => App.inRange(h, days)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
+    document.getElementById('recent').innerHTML = recent.map(h =>
+      `<tr data-id="${E(h.id)}">
+        <td class="mono">${E(h.id)}</td><td>${E(h.subject)}</td>
+        <td>${E(h.l1)} → ${E(h.l2id)}</td>
+        <td><span class="pill ${E(h.status)}">${E(h.status)}</span></td>
+        <td class="mono">${E(h.date) || '—'}</td><td>${h.time || 0}</td><td>${h.incidents || 0}</td>
+      </tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">No hunts yet.</td></tr>';
+    document.querySelectorAll('#recent tr[data-id]').forEach(tr => tr.onclick = () => location.href = 'hunts.html#' + tr.dataset.id);
+  }
+  App.seed().then(() => {
+    App.chrome(); render(); App.onchange(render);
+    document.getElementById('scope').onchange = e => { localStorage.setItem('huntflow_scope', e.target.value); render(); };
+  });
+})();
+</script>
+</body>
+</html>

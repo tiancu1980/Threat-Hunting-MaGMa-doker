@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New Hunt · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/refs-base.js"></script>
+<script src="js/app.js?v=8"></script>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead"><h1>New Threat Hunt</h1><span class="sub" id="scope-note"></span></div>
+  <div id="body"></div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc;
+  const L1 = ['Reconnaissance', 'Delivery', 'Exploitation', 'Installation', 'Command & Control', 'Actions on Objectives'];
+  const L1CODE = { 'Reconnaissance': 'RE', 'Delivery': 'DE', 'Exploitation': 'EX', 'Installation': 'IN', 'Command & Control': 'CC', 'Actions on Objectives': 'AO' };
+  function l2Options(l1) {
+    const rows = (window.MAGMA_EMBEDDED && window.MAGMA_EMBEDDED.L2.rows) || [];
+    const code = L1CODE[l1] || '';
+    const base = rows.filter(r => !String(r[2]).startsWith('=') && r[2] && String(r[2]).slice(0, 2) === code)
+      .map(r => r[2] + ' — ' + r[3]);
+    const custom = (App.refs('l2') || []).filter(r => String(r.name).slice(0, 2) === code)
+      .map(r => r.name + (r.desc ? ' — ' + r.desc : ''));
+    return base.concat(custom);
+  }
+  function render() {
+    const can = ['admin', 'analyst'].includes(App.role());
+    document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
+    document.getElementById('body').innerHTML = can ? `
+      <div class="card" style="max-width:760px">
+        <div class="field"><label class="req">Subject</label><input id="f-sub" type="text" class="f" placeholder="e.g. Detect Tor related process"></div>
+        <div class="grid g2">
+          <div class="field"><label class="req">L1 Kill chain</label><select id="f-l1" class="f">${L1.map(x => `<option>${x}</option>`).join('')}</select></div>
+          <div class="field"><label>L2 Attack type</label><select id="f-l2" class="f"><option value="">—</option>${l2Options(L1[0]).map(x => `<option>${E(x)}</option>`).join('')}</select></div>
+        </div>
+        <div class="field"><label class="req">Hunting hypothesis</label><textarea id="f-hyp" class="f" placeholder="Testable statement grounded in adversary behaviour / threat intel…"></textarea></div>
+        <div class="field"><label>MITRE ATT&amp;CK reference</label><input id="f-mitre" type="text" class="f" placeholder="T1021.001 – Remote Services: RDP…"></div>
+        <div class="grid g2">
+          <div class="field"><label>Scope</label><select id="f-scope" class="f"><option value="">—</option>${App.refs('scope').map(r => `<option>${E(r.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>Main data source</label><select id="f-ds" class="f"><option value="">—</option>${App.refs('data').map(r => `<option>${E(r.name)}</option>`).join('')}</select></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label>Main analysis technique</label><select id="f-tech" class="f"><option value="">—</option>${App.refs('tech').map(r => `<option>${E(r.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>ML portfolio (name)</label><select id="f-ml" class="f"><option value="">— none —</option>${App.refs('ml').map(r => `<option>${E(r.name)}</option>`).join('')}</select></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><label>Expected completion</label><input id="f-date" type="date" class="f"></div>
+          <div class="field"><label>Due date</label><input id="f-due" type="date" class="f"></div>
+        </div>
+        <div class="field"><label>Initial status</label>
+          <select id="f-st" class="f" style="max-width:220px"><option value="new" selected>new — not yet run (needs Initialize)</option><option value="proposal">proposal</option><option value="refining">refining</option><option value="finalized">finalized</option></select>
+        </div>
+        <div class="field"><label>TH logic / query</label><textarea id="f-logic" class="f" placeholder="The search logic / query used for this hunt (e.g. KQL, Splunk, Velociraptor VQL)…"></textarea></div>
+        <div class="field"><label>Comments</label><textarea id="f-com" class="f"></textarea></div>
+        <div style="display:flex;gap:10px">
+          <button class="btn primary" id="save">${App.icon('plus', 14)} Create hunt</button>
+          <button class="btn ghost" id="cancel">Cancel</button>
+        </div>
+      </div>`
+      : `<div class="card deny"><div class="code">403</div>
+        <p>Your role (<b>${E(App.role())}</b>) cannot create hunts — ask an <b>Analyst</b> or <b>Admin</b> to do it.</p></div>`;
+    if (!can) return;
+    const fL1 = document.getElementById('f-l1'), fL2 = document.getElementById('f-l2');
+    fL1.onchange = () => { fL2.innerHTML = '<option value="">—</option>' + l2Options(fL1.value).map(x => `<option>${E(x)}</option>`).join(''); };
+    document.getElementById('f-ml').onchange = () => {
+      // picking an ML portfolio entry auto-fills its logic/query (still editable)
+      const r = App.refs('ml').find(x => x.name === document.getElementById('f-ml').value);
+      if (r && r.desc) document.getElementById('f-logic').value = r.desc;
+    };
+    document.getElementById('cancel').onclick = () => location.href = 'backlog.html';
+    document.getElementById('save').onclick = () => {
+      const sub = document.getElementById('f-sub').value.trim();
+      const hyp = document.getElementById('f-hyp').value.trim();
+      if (!sub || !hyp) { window.toast('Subject and hypothesis are required'); return; }
+      const all = App.hunts();
+      const year = new Date().getFullYear();
+      const n = all.filter(h => h.id.startsWith('HUNT-' + year)).length + 1;
+      const l2 = fL2.value, p2 = l2.indexOf(' — ');
+      App.saveHunt({
+        id: 'HUNT-' + year + '-' + String(n).padStart(3, '0'), tenant: App.tenant(),
+        l1: fL1.value, l1id: '', l2: p2 < 0 ? l2 : l2.slice(p2 + 3), l2id: p2 < 0 ? '' : l2.slice(0, p2),
+        date: document.getElementById('f-date').value, subject: sub, hypothesis: hyp,
+        mitre: document.getElementById('f-mitre').value, time: 0, dwell: 0,
+        incidents: 0, useCases: 0, recs: 0, vulns: 0,
+        scope: document.getElementById('f-scope').value, dataSource: document.getElementById('f-ds').value,
+        technique: document.getElementById('f-tech').value, comments: document.getElementById('f-com').value,
+        status: document.getElementById('f-st').value, scheduled: false, session: '', runs: 0,
+        due: document.getElementById('f-due').value, mature: false, results: 0, approved: false,
+        ml: document.getElementById('f-ml').value, logic: document.getElementById('f-logic').value.trim(),
+      });
+      window.toast('Hunt created → ' + sub);
+      location.href = 'hunts.html';
+    };
+  }
+  App.seed().then(() => { App.chrome(); render(); App.onchange(render); });
+})();
+</script>
+</body>
+</html>

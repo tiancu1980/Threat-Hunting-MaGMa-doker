@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service Calculator · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/calculator-data.js"></script>
+<script src="js/app.js?v=8"></script>
+<style>
+  .calc-grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+  @media (max-width: 900px) { .calc-grid { grid-template-columns: 1fr; } }
+  .result-big { font-size: 40px; font-weight: 800; color: var(--accent); letter-spacing: -.02em; }
+  .result-line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+  .result-line b { color: var(--text); }
+  .tier-box { border-left: 3px solid var(--accent); padding: 10px 14px; background: color-mix(in srgb, var(--accent) 5%, transparent);
+    border-radius: 0 var(--radius) var(--radius) 0; }
+</style>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead"><h1>Service Calculator</h1><span class="sub" id="scope-note"></span></div>
+  <p class="hint" style="color:var(--muted);margin:-10px 0 18px;font-size:13px">
+    Monthly FTE hours for the threat-hunting service — tier × customer volume × frequency, with ad-hoc hunts and the concurrent-hunts multiplier.
+  </p>
+
+  <div class="calc-grid">
+    <div class="card reveal">
+      <h3>Parameters</h3>
+      <div class="field"><label class="req">Customer</label>
+        <select id="c-cust" class="f"></select></div>
+      <div class="field"><label class="req">Tier</label>
+        <select id="c-tier" class="f"></select></div>
+      <div class="field"><label class="req">Number of assets</label>
+        <select id="c-band" class="f"></select></div>
+      <div class="field"><label class="req">Frequency of the hunt</label>
+        <select id="c-freq" class="f">
+          <option value="weekly" selected>Once / week</option>
+          <option value="daily">Once / day</option>
+          <option value="monthly">Once / month</option>
+        </select></div>
+      <div class="field"><label class="req">Maximum concurrent hunts</label>
+        <select id="c-conc" class="f">
+          <option value="5">≤ 5</option><option value="10">≤ 10</option>
+          <option value="15" selected>≤ 15</option><option value="20">≤ 20</option><option value="25">≤ 25</option>
+        </select></div>
+      <div class="field"><label class="req">Ad-hoc hunts</label>
+        <select id="c-adhoc" class="f">
+          <option value="0">No ad-hoc</option>
+          <option value="1" selected>1 / month</option>
+          <option value="2">2 / month</option>
+          <option value="3">3 / month</option>
+        </select></div>
+      <div id="save-row" style="margin-top:16px">
+        <button class="btn primary" id="c-save" style="width:100%"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg> Save as SLA for this customer</button>
+        <div class="sub" style="font-size:11px;color:var(--muted);margin-top:8px">Saves tier / assets / frequency / concurrency + hours — the dashboards and KCI use it as the customer's SLA.</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card reveal" style="animation-delay:80ms">
+        <h3>Monthly effort</h3>
+        <div class="result-big" id="r-total">—</div>
+        <div class="sub" id="r-note" style="margin-bottom:14px">FTE hours / month (incl. reporting)</div>
+        <div class="result-line"><span>Scheduled hunts</span><b id="r-sched">—</b></div>
+        <div class="result-line"><span>Ad-hoc hunts</span><b id="r-adhoc">—</b></div>
+        <div class="result-line"><span>Subtotal</span><b id="r-sub">—</b></div>
+        <div class="result-line" style="border-bottom:none"><span>Concurrent-hunts multiplier</span><b id="r-mult">—</b></div>
+      </div>
+      <div class="tier-box reveal" style="margin-top:16px;animation-delay:160ms" id="r-tier"></div>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc, C = window.CALC;
+  document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
+  if (!['admin', 'manager', 'sdm', 'sales'].includes(App.role())) {
+    document.querySelector('.calc-grid').outerHTML =
+      '<div class="card deny"><div class="code">403</div><p>The service calculator is available to <b>Admin</b>, <b>Manager</b>, <b>SDM</b> and <b>Sales</b>.</p></div>';
+    return;
+  }
+  const bandIdx = { 500: 0, 1500: 1, 5000: 2, 10000: 3, 20000: 4, '20000+': 5 };
+  const $ = id => document.getElementById(id);
+  let cs = App.tenants();
+  if (['sdm', 'sales'].includes(App.role())) {
+    const assigned = JSON.parse(localStorage.getItem('huntflow_sdm_assign') || '{}')[App.user()] || [];
+    if (assigned.length) cs = cs.filter(t => assigned.includes(t.id));
+  }
+  $('c-cust').innerHTML = cs.map(t => `<option value="${E(t.id)}">${E(t.name)}</option>`).join('');
+  $('c-tier').innerHTML = Object.keys(C.matrix).map(t => `<option value="${t}">${C.tiers[t].name}</option>`).join('');
+  $('c-band').innerHTML = C.bands.map(b => `<option value="${b}">${b === '20000+' ? '≥ 20000 assets' : '≤ ' + b + ' assets'}</option>`).join('');
+  $('c-band').value = '1500';
+
+  function render() {
+    const tier = $('c-tier').value;
+    const bi = bandIdx[$('c-band').value];
+    const m = C.matrix[tier];
+    const freq = $('c-freq').value;
+    // daily is derived (workbook matrix has no daily column): weekly × 5
+    const scheduled = (freq === 'daily' ? m.weekly[bi] * 5 : m[freq][bi]);
+    const nAdhoc = parseInt($('c-adhoc').value, 10);
+    const adhoc = nAdhoc * m.adhoc[bi];
+    const subtotal = scheduled + adhoc;
+    const conc = parseInt($('c-conc').value, 10);
+    const mult = (C.multipliers.find(x => conc <= x[0]) || [25, 5])[1];
+    const total = subtotal * mult;
+    const fmt = v => (Math.round(v * 100) / 100) + ' h';
+    $('r-total').textContent = fmt(total);
+    $('r-note').textContent = tier === 'T1' ? 'FTE hours / month — no reports, findings raised as incidents only' : 'FTE hours / month (incl. reporting)';
+    $('r-sched').textContent = fmt(scheduled) + ' (' + freq + ', ' + $('c-band').value + ' assets' + (freq === 'daily' ? ' · derived weekly ×5' : '') + ')';
+    $('r-adhoc').textContent = nAdhoc ? fmt(adhoc) + ' (' + nAdhoc + ' × ' + fmt(m.adhoc[bi]) + ')' : '— none';
+    $('r-sub').textContent = fmt(subtotal);
+    $('r-mult').textContent = '× ' + mult + ' (≤ ' + conc + ' concurrent)';
+    $('r-tier').innerHTML = `<b>${E(C.tiers[tier].name)}</b>
+      <div style="font-size:12px;color:var(--muted);margin:6px 0">Hunting types: ${E(C.tiers[tier].types)}</div>
+      <div style="font-size:13px">${E(C.tiers[tier].desc)}</div>`;
+  }
+  // load the saved SLA when the customer changes (sync both directions)
+  function syncFromSla() {
+    const s = App.sla($('c-cust').value);
+    if (s.level in C.matrix) $('c-tier').value = s.level;
+    if (C.bands.some(b => String(b) === String(s.band))) $('c-band').value = String(s.band);
+    if (['monthly', 'weekly', 'daily'].includes(s.recurrence)) $('c-freq').value = s.recurrence;
+    if (['5', '10', '15', '20', '25'].includes(String(s.concurrent))) $('c-conc').value = String(s.concurrent);
+    $('c-adhoc').value = String(Math.min(3, s.adhoc ? s.adhoc.concurrent || 0 : 0));
+  }
+  $('c-cust').onchange = () => { syncFromSla(); render(); };
+  ['c-tier', 'c-band', 'c-freq', 'c-adhoc', 'c-conc'].forEach(id => $(id).onchange = render);
+  if (!['admin', 'manager'].includes(App.role())) document.getElementById('save-row').style.display = 'none';  // SDM/Sales visualize only
+  document.getElementById('c-save').onclick = () => {
+    const bi = bandIdx[$('c-band').value], m = C.matrix[$('c-tier').value];
+    const freq = $('c-freq').value, nAdhoc = parseInt($('c-adhoc').value, 10);
+    const conc = parseInt($('c-conc').value, 10);
+    App.setSla($('c-cust').value, {
+      level: $('c-tier').value,
+      band: $('c-band').value,
+      recurrence: freq,
+      concurrent: conc,
+      mult: (C.multipliers.find(x => conc <= x[0]) || [25, 5])[1],
+      hours: freq === 'daily' ? m.weekly[bi] * 5 : m[freq][bi],
+      adhoc: { recurrence: 'monthly', concurrent: nAdhoc, hours: nAdhoc * m.adhoc[bi] },
+    });
+    const name = (App.tenants().find(t => t.id === $('c-cust').value) || {}).name || $('c-cust').value;
+    window.toast('SLA saved for ' + name + ' — dashboards now use it');
+  };
+  syncFromSla();
+  render();
+  App.seed().then(() => App.chrome());
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/app.js?v=8"></script>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead"><h1>Administration</h1><span class="sub" id="scope-note"></span></div>
+  <div id="body"></div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc;
+  let editing = null, renaming = null;
+  const ROLE_COLORS = { admin: '#00e676', manager: '#ffb300', analyst: '#4fc3f7', sdm: '#26a69a', sales: '#ba68c8' };
+  const isOnline = name => {
+    const p = JSON.parse(localStorage.getItem('huntflow_presence') || '{}');
+    return p[name] && Date.now() - Date.parse(p[name]) < 5 * 60000;
+  };
+  const rolePill = u => {
+    const c = ROLE_COLORS[u.role] || '#8b8b8b';
+    const on = isOnline(u.name);
+    return `<span class="pill" style="border-color:${c};color:${c};background:color-mix(in srgb, ${c} 12%, transparent)"><span style="color:${on ? '#00e676' : '#787878'}" title="${on ? 'online (active < 5 min)' : 'offline (no activity in 5 min)'}">●</span> ${E(u.role).toUpperCase()}</span>`;
+  };
+  function render() {
+    document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
+    const body = document.getElementById('body');
+    if (App.role() !== 'admin') {
+      body.innerHTML = `<div class="card deny"><div class="code">403</div><p>Access restricted to the <b>Admin</b> role.</p></div>`;
+      return;
+    }
+    const tenants = App.tenants(), users = App.users();
+    const sdms = users.filter(u => ['sdm', 'sales'].includes(u.role));
+    const getSDM = id => JSON.parse(localStorage.getItem('huntflow_sdm_assign') || '{}')[id] || [];
+    body.innerHTML = `
+    <div class="grid g2">
+      <div class="card">
+        <h3>Customers (tenants)</h3>
+        <table><thead><tr><th>Name</th><th>Hunts</th><th>Active</th><th></th></tr></thead><tbody>
+        ${tenants.map(t => renaming === t.id ? `<tr>
+          <td><input type="text" id="rn" class="f" style="width:160px" value="${E(t.name)}"></td>
+          <td>${App.hunts(t.id).length}</td>
+          <td>${t.id === App.tenant() ? '<span style="color:#00e676" title="active tenant">●</span>' : ''}</td>
+          <td style="white-space:nowrap">
+            <button class="btn sm primary" id="rn-save">save</button>
+            <button class="btn sm ghost" id="rn-cancel">cancel</button>
+          </td>
+        </tr>` : `<tr>
+          <td><b>${E(t.name)}</b></td>
+          <td>${App.hunts(t.id).length}</td>
+          <td>${t.id === App.tenant() ? '<span style="color:#00e676" title="active tenant">●</span>' : ''}</td>
+          <td style="white-space:nowrap">
+            <button class="btn sm ghost danger" data-del-tenant="${E(t.id)}">delete</button>
+            <button class="btn sm ghost" data-edit-tenant="${E(t.id)}">rename</button>
+            <button class="btn sm ghost" data-use="${E(t.id)}">use</button>
+          </td>
+        </tr>`).join('')}</tbody></table>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <input type="text" id="nt" class="f" placeholder="New customer name…" style="flex:1">
+          <button class="btn primary" id="addt">${App.icon('plus', 14)} Add tenant</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Users &amp; roles</h3>
+        <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:10px">
+          SDM and Sales get multiple customer assignments in the card below; other roles are global (all customers).
+        </p>
+        <table><thead><tr><th>Name</th><th>Role</th><th>Tenant</th><th></th></tr></thead><tbody>
+        ${users.map(u => editing === u.name ? `<tr>
+          <td><input type="text" id="e-name" class="f" style="width:120px" value="${E(u.name)}"></td>
+          <td><select id="e-role" class="f" style="max-width:110px">${['analyst', 'manager', 'admin', 'sdm', 'sales'].map(r => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+          <td>${App.GLOBAL_ROLES.includes(u.role) ? '<span class="pill scheduled">Global</span>' : (() => {
+            const assigned = getSDM(u.name), unassigned = tenants.filter(t => !assigned.includes(t.id));
+            return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              ${assigned.map(id => { const tn = (tenants.find(t => t.id === id) || { name: id }).name;
+                return `<span class="chip on">${E(tn)} <button class="btn sm ghost" data-sdmrm="${E(u.name)}:${E(id)}" style="padding:0 4px;font-size:11px" title="remove">${App.icon('x', 12)}</button></span>`; }).join('')
+                || '<span class="sub" style="color:var(--muted);font-size:12px">none</span>'}
+              ${unassigned.length ? `<select data-sdmadd="${E(u.name)}" class="f" style="max-width:150px;width:auto;padding:4px 8px;font-size:12px">
+                <option value="">+ add customer…</option>
+                ${unassigned.map(t => `<option value="${E(t.id)}">${E(t.name)}</option>`).join('')}
+              </select>` : ''}
+            </div>`;
+          })()}</td>
+          <td style="white-space:nowrap">
+            <input type="password" id="e-pw" class="f" placeholder="new password (optional)" style="width:170px;padding:4px 8px;font-size:12px" title="8+ chars, 1 uppercase, 1 special — leaves account password unchanged when empty">
+            <button class="btn sm primary" id="e-save">save</button>
+            <button class="btn sm ghost" id="e-cancel">cancel</button>
+          </td>
+        </tr>` : `<tr>
+          <td><b>${E(u.name)}</b></td>
+          <td>${rolePill(u)}</td>
+          <td>${App.GLOBAL_ROLES.includes(u.role) ? '<span class="pill scheduled">Global</span>'
+            : getSDM(u.name).length ? getSDM(u.name).map(id => `<span class="pill scheduled">${E((tenants.find(t => t.id === id) || { name: id }).name)}</span>`)
+            : E(u.tenant)}</td>
+          <td style="white-space:nowrap">
+            <button class="btn sm ghost" data-edit-user="${E(u.name)}">edit</button>
+            <button class="btn sm ghost danger" data-del-user="${E(u.name)}">delete</button>
+          </td>
+        </tr>`).join('')}</tbody></table>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <input type="text" id="nu" class="f" placeholder="Name" style="flex:1;min-width:110px">
+          <select id="nr" class="f" style="max-width:130px"><option>analyst</option><option>manager</option><option>admin</option><option>sdm</option><option>sales</option></select>
+          <input type="password" id="np" class="f" placeholder="Password (you set it)" style="max-width:190px" title="8+ chars, 1 uppercase, 1 special">
+          <button class="btn primary" id="addu">${App.icon('plus', 14)} Add user</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Customer SLA — threat hunting <span class="count">(per customer)</span></h3>
+      <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:12px">
+        Hunt level (T1–T4), scheduled recurrence and max concurrent hunts; ad-hoc hunts have their own recurrence and concurrency.
+      </p>
+      <table><thead><tr>
+        <th>Customer</th><th>Level</th><th>Recurrence</th><th>Concurrent hunts</th><th>Scheduled h/mo</th>
+        <th>Ad-hoc recurrence</th><th>Ad-hoc concurrent</th><th>Ad-hoc h/mo</th><th>Total hours / month</th>
+      </tr></thead><tbody id="sla-body"></tbody></table>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Customer assignments — SDM &amp; Sales</h3>
+      <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:12px">Each SDM / Sales person sees only their assigned customers. Add via the dropdown (already-assigned customers are hidden); ${App.icon('x', 12)} removes one.</p>
+      ${sdms.length ? sdms.map(s => {
+        const assigned = getSDM(s.name);
+        const unassigned = tenants.filter(t => !assigned.includes(t.id));
+        return `<div class="tacticrow">
+        <div class="name"><b>${E(s.name)}</b> ${rolePill(s)}</div>
+        <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          ${assigned.map(id => { const tn = (tenants.find(t => t.id === id) || { name: id }).name;
+            return `<span class="chip on" title="assigned — click ✕ to remove">${E(tn)} <button class="btn sm ghost" data-sdmrm="${E(s.name)}:${E(id)}" style="padding:0 4px;font-size:11px">${App.icon('x', 12)}</button></span>`; }).join('')
+            || '<span class="sub" style="color:var(--muted);font-size:12px">none yet</span>'}
+          ${unassigned.length ? `<select data-sdmadd="${E(s.name)}" class="f" style="max-width:170px;width:auto;padding:4px 10px;font-size:12px">
+            <option value="">+ add customer…</option>
+            ${unassigned.map(t => `<option value="${E(t.id)}">${E(t.name)}</option>`).join('')}
+          </select>` : ''}
+        </div>
+      </div>`; }).join('') : '<div style="color:var(--muted)">No SDM users yet.</div>'}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Data — backup &amp; restore <span class="count">export / import</span></h3>
+      <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:12px">
+        Export downloads all app data (tenants, users, hunts, SLAs, references, settings) as one JSON file.
+        Import replaces the current data with a previously exported file.
+        <span style="color:var(--warn)">The file includes password hashes — keep it somewhere secure.</span>
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn primary" id="d-export">${App.icon('download', 14)} Export data (JSON)</button>
+        <button class="btn ghost" id="d-import">${App.icon('upload', 14)} Import from file</button>
+        <button class="btn ghost danger" id="d-reset">${App.icon('key', 14)} Reset to factory state</button>
+        <input type="file" id="d-file" accept=".json,application/json" hidden>
+        <span class="hint" id="d-info"></span>
+      </div>
+    </div>`;
+    body.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { App.setTenant(b.dataset.use); window.toast('Switched to ' + b.dataset.use); location.reload(); });
+    body.querySelectorAll('[data-edit-tenant]').forEach(b => b.onclick = () => { renaming = b.dataset.editTenant; render(); const i = document.getElementById('rn'); i.focus(); i.select(); i.onkeydown = e => { if (e.key === 'Enter') document.getElementById('rn-save').click(); if (e.key === 'Escape') document.getElementById('rn-cancel').click(); }; });
+    const rn = document.getElementById('rn');
+    if (rn) {
+      document.getElementById('rn-cancel').onclick = () => { renaming = null; render(); };
+      document.getElementById('rn-save').onclick = () => {
+        const name = rn.value.trim(); if (!name) return window.toast('Name required');
+        const ts = App.tenants(); const t = ts.find(x => x.id === renaming);
+        if (t) { t.name = name; localStorage.setItem('huntflow_tenants', JSON.stringify(ts)); window.toast('Customer renamed'); }
+        renaming = null; render();
+      };
+    }
+    body.querySelectorAll('[data-del-tenant]').forEach(b => b.onclick = () => {
+      const id = b.dataset.delTenant;
+      const n = App.hunts(id).length;
+      const rest = App.tenants().filter(t => t.id !== id);
+      const target = rest[0];
+      if (!confirm('Delete customer ' + id + '? Its ' + n + ' hunt(s) are universal — ' + (target ? 'they will be applied to ' + target.name + '.' : 'they stay unattached until a customer is added.'))) return;
+      if (target && n) {
+        const hs = App.hunts();
+        hs.forEach(h => { if (h.tenant === id) h.tenant = target.id; });
+        localStorage.setItem('huntflow_hunts', JSON.stringify(hs));
+        window.toast(n + ' hunts applied to ' + target.name);
+      }
+      localStorage.setItem('huntflow_tenants', JSON.stringify(rest));
+      render();
+    });
+    body.querySelectorAll('[data-del-user]').forEach(b => b.onclick = () => {
+      if (!confirm('Remove user ' + b.dataset.delUser + '?')) return;
+      localStorage.setItem('huntflow_users', JSON.stringify(App.users().filter(u => u.name !== b.dataset.delUser)));
+      render();
+    });
+    body.querySelectorAll('[data-edit-user]').forEach(b => b.onclick = () => { editing = b.dataset.editUser; render(); });
+    const esave = document.getElementById('e-save');
+    if (esave) {
+      document.getElementById('e-cancel').onclick = () => { editing = null; render(); };
+      esave.onclick = async () => {
+        const name = document.getElementById('e-name').value.trim();
+        const role = document.getElementById('e-role').value;
+        const npw = document.getElementById('e-pw').value;
+        const us = App.users();
+        if (!name) return window.toast('Name required');
+        if (us.some(x => x.name === name && x.name !== editing)) return window.toast('Name already in use');
+        if (npw) {
+          const v = App.pwValid(npw);
+          if (!v.ok) return window.toast('Password fails policy: ' + v.reasons.join(', '));
+        }
+        const i = us.findIndex(x => x.name === editing);
+        if (i >= 0) {
+          us[i].name = name;
+          us[i].role = role;
+          if (App.GLOBAL_ROLES.includes(role)) us[i].tenant = 'global';
+          localStorage.setItem('huntflow_users', JSON.stringify(us));
+          if (npw) App.setPass(name, await App.hashPw(npw));
+        }
+        if (name !== editing) {
+          const map = JSON.parse(localStorage.getItem('huntflow_sdm_assign') || '{}');
+          if (map[editing]) { map[name] = map[editing]; delete map[editing]; }
+          localStorage.setItem('huntflow_sdm_assign', JSON.stringify(map));
+        }
+        editing = null; window.toast('User updated'); render();
+      };
+    }
+    document.getElementById('addt').onclick = () => {
+      const name = document.getElementById('nt').value.trim(); if (!name) return;
+      const ts = App.tenants();
+      const id = name.toLowerCase().replace(/\s+/g, '-');
+      if (ts.some(t => t.id === id)) return window.toast('A customer with this name already exists');
+      ts.push({ id, name: name.toUpperCase() });
+      localStorage.setItem('huntflow_tenants', JSON.stringify(ts));
+      window.toast('Tenant ' + name + ' created'); render();
+    };
+    const roleSel = document.getElementById('nr');
+    document.getElementById('addu').onclick = async () => {
+      const name = document.getElementById('nu').value.trim(); if (!name) return;
+      const pw = document.getElementById('np').value;
+      const v = App.pwValid(pw);
+      if (!v.ok) return window.toast('Password needs: ' + v.reasons.join(', '));
+      const role = roleSel.value;
+      const us = App.users();
+      if (us.some(x => x.name === name)) return window.toast('A user with this name already exists');
+      us.push({ name, role, tenant: 'global', passHash: await App.hashPw(pw) });
+      localStorage.setItem('huntflow_users', JSON.stringify(us));
+      window.toast('User ' + name + ' added (password set)' + (role === 'sdm' || role === 'sales' ? ' — assign customers below' : ''));
+      render();
+    };
+    // SLA per customer
+    const sel = (opts, cur) => opts.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
+    document.getElementById('sla-body').innerHTML = tenants.map(t => {
+      const s = App.sla(t.id);
+      return `<tr>
+        <td><b>${E(t.name)}</b></td>
+        <td><select class="f" data-sla="${E(t.id)}:level" style="max-width:80px">${sel(['T1', 'T2', 'T3', 'T4'], s.level)}</select></td>
+        <td><select class="f" data-sla="${E(t.id)}:recurrence" style="max-width:110px">${sel(['daily', 'weekly', 'monthly'], s.recurrence)}</select></td>
+        <td><input type="number" min="1" class="f" data-sla="${E(t.id)}:concurrent" style="max-width:70px" value="${s.concurrent}"></td>
+        <td><input type="number" min="0" class="f" data-sla="${E(t.id)}:hours" style="max-width:80px" value="${s.hours}"></td>
+        <td><select class="f" data-sla="${E(t.id)}:adhoc" style="max-width:110px">${sel(['weekly', 'monthly'], s.adhoc.recurrence)}</select></td>
+        <td><input type="number" min="1" class="f" data-sla="${E(t.id)}:adhocN" style="max-width:70px" value="${s.adhoc.concurrent}"></td>
+        <td><input type="number" min="0" class="f" data-sla="${E(t.id)}:adhocHours" style="max-width:80px" value="${s.adhoc.hours}"></td>
+        <td><b data-slatotal="${E(t.id)}"></b></td>
+      </tr>`;
+    }).join('');
+    body.querySelectorAll('[data-slatotal]').forEach(el => {
+      const h = App.slaMonthlyHours(el.dataset.slatotal);
+      el.textContent = h.total + ' h/mo (' + h.scheduled + ' sched + ' + h.adhoc + ' ad-hoc' + (h.mult > 1 ? ' · ×' + h.mult + ' concurrent' : '') + ')';
+    });
+    body.querySelectorAll('[data-sla]').forEach(el => el.onchange = () => {
+      const [id, field] = el.dataset.sla.split(':');
+      if (field === 'adhoc') App.setSla(id, { adhoc: { recurrence: el.value } });
+      else if (field === 'adhocN') App.setSla(id, { adhoc: { concurrent: parseInt(el.value, 10) || 1 } });
+      else if (field === 'adhocHours') App.setSla(id, { adhoc: { hours: parseInt(el.value, 10) || 0 } });
+      else if (field === 'hours') App.setSla(id, { hours: parseInt(el.value, 10) || 0 });
+      else if (field === 'concurrent') App.setSla(id, { concurrent: parseInt(el.value, 10) || 1 });
+      else App.setSla(id, { [field]: el.value });
+      window.toast(App.tenants().find(x => x.id === id).name + ' SLA updated');
+    });
+    // edit row + assignments card: dropdown adds (only unassigned options), ✕ removes
+    body.querySelectorAll('[data-sdmadd]').forEach(sel => sel.onchange = () => {
+      if (!sel.value) return;
+      const map = JSON.parse(localStorage.getItem('huntflow_sdm_assign') || '{}');
+      const cur = map[sel.dataset.sdmadd] || [];
+      if (!cur.includes(sel.value)) cur.push(sel.value);
+      map[sel.dataset.sdmadd] = cur;
+      localStorage.setItem('huntflow_sdm_assign', JSON.stringify(map));
+      render();
+    });
+    body.querySelectorAll('[data-sdmrm]').forEach(b => b.onclick = () => {
+      const [name, ten] = b.dataset.sdmrm.split(':');
+      const map = JSON.parse(localStorage.getItem('huntflow_sdm_assign') || '{}');
+      map[name] = (map[name] || []).filter(id => id !== ten);
+      localStorage.setItem('huntflow_sdm_assign', JSON.stringify(map));
+      render();
+    });
+    // ---- data export / import ----
+    const dKeys = () => App.dataKeys();
+    document.getElementById('d-export').onclick = () => {
+      const data = {}; dKeys().forEach(k => data[k] = localStorage.getItem(k));
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'huntflow-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click(); URL.revokeObjectURL(a.href);
+      window.toast('Backup downloaded (' + dKeys().length + ' data sets)');
+    };
+    document.getElementById('d-import').onclick = () => document.getElementById('d-file').click();
+    document.getElementById('d-file').onchange = async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      let data;
+      try { data = JSON.parse(await f.text()); } catch { window.toast('Not a valid JSON file'); return; }
+      const keys = Object.keys(data).filter(k => k.startsWith('huntflow_'));
+      if (!keys.length) { window.toast('No HuntFlow data sets found in this file'); return; }
+      if (!confirm('Import will REPLACE all current data with ' + keys.length + ' data sets from ' + f.name + '. Continue?')) return;
+      keys.forEach(k => localStorage.setItem(k, typeof data[k] === 'string' ? data[k] : JSON.stringify(data[k])));
+      // push the imported data to the server first, so the reload re-hydrates
+      // from it instead of from the pre-import state
+      try {
+        const snap = { meta: { by: App.user() || 'anonymous', fp: 'import', ts: new Date().toISOString() } };
+        App.dataKeys().forEach(k => { const v = localStorage.getItem(k); if (v != null) snap[k] = v; });
+        await fetch('/api/save', { method: 'POST', body: JSON.stringify(snap) });
+      } catch {}
+      window.toast(keys.length + ' data sets imported — reloading');
+      location.reload();
+    };
+    document.getElementById('d-reset').onclick = async () => {
+      if (!confirm('Reset to factory state? This deletes ALL data in the HuntFlow database (tenants, users, hunts, SLAs, references) and restores the initial setup: admin/admin, DEMO tenant, 57 new hunts. Export a backup first if you need it.')) return;
+      App.wipe();
+      // Re-seed locally WITHOUT re-hydrating (a wipe must not be immediately
+      // refilled with the pre-reset server data), then POST the seed snapshot:
+      // the server wipes the DB and adopts it — factory state everywhere.
+      await App.seed({ noHydrate: true });
+      const data = { meta: { by: 'factory', fp: 'reset', ts: new Date().toISOString() } };
+      App.dataKeys().forEach(k => { const v = localStorage.getItem(k); if (v != null) data[k] = v; });
+      try { await fetch('/api/reset', { method: 'POST', body: JSON.stringify(data) }); } catch {}
+      // Fresh "now" sync stamp so the auto-pull does not import stale
+      // pre-reset data and wipe the just-restored factory backlog.
+      localStorage.setItem('huntflow_sync', JSON.stringify({ by: 'factory', fp: 'reset', ts: new Date().toISOString() }));
+      window.toast('Factory reset: the HuntFlow database is back to seed values');
+      location.href = 'login.html';
+    };
+    document.getElementById('d-info').textContent =
+      App.hunts().length + ' hunts · ' + App.tenants().length + ' customers · ' + App.users().length + ' users · ' + dKeys().length + ' data sets';
+  }
+  App.seed().then(() => { App.chrome(); render(); App.onchange(render); });
+})();
+</script>
+</body>
+</html>

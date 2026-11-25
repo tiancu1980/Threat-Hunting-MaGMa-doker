@@ -1,0 +1,48 @@
+// Base reference tables extracted from the Magma workbook (References sheet, 2026-11-13).
+// Full copy: docs/extracted-2026-11-13-references.md. Custom entries are user-added in localStorage.
+window.REF_BASE = {
+  data: [
+    { name: 'System logging', desc: 'OS logging of the system. Includes system, application and security logging' },
+    { name: 'PowerShell logging', desc: 'Granular PowerShell logging to determine the exact nature and source of PowerShell executions' },
+    { name: 'DNS logging', desc: 'Logging from DNS servers. Should contain as much information as possible, including source, requested record, size of request and response, etc.' },
+    { name: 'Web server logging', desc: 'Logging from web servers that include the request type (GET, PUT, etc.), user-agents, headers and size of the request' },
+    { name: 'Authentication logging', desc: 'Authentication logging from the organization. Usually Active Directory logging' },
+    { name: 'End-point forensic information', desc: 'Processes currently running on end-points (servers and clients)' },
+    { name: 'Proxy', desc: '' },
+  ],
+  scope: [
+    { name: 'All users', desc: 'All users within the enterprise' },
+    { name: 'VIPs', desc: 'A selection of important users in the enterprise. Such users may include C-level executives, but also key personnel with access to sensitive systems and crown jewels' },
+    { name: 'Administrators', desc: 'Only administrative users with high privileges' },
+    { name: 'All assets', desc: 'All assets within the enterprise' },
+    { name: 'Business critical assets', desc: 'A selection of systems which are deemed critical to the enterprise' },
+    { name: 'Web servers', desc: 'All web servers within the enterprise. Web servers are of particular importance, mainly those that are public-facing' },
+    { name: 'Active Directory servers', desc: 'All active directy servers within the enterprise. AD servers are of particular importance, given their role in authentication' },
+    { name: 'All applications', desc: 'All applications within the enterprise' },
+    { name: 'Business critical applications', desc: 'A selection of applications which are deemed critical to the enterprise (i.e. a high confidentiality, integrity and availability classification). These applications should reside on business critical assets' },
+    { name: 'All databases', desc: 'All databases within the enterprise' },
+    { name: 'Business critical databases', desc: 'A selection of databases which are deemed critical to the enterprise. These databases should reside on business critical assets' },
+    { name: 'All networks', desc: 'All networks within the enterprise' },
+    { name: 'Public network', desc: 'Networks within the enterprise that can be accessed and used publically' },
+    { name: 'Restricted networks', desc: 'A selection of networks within the enterprise that are restricted due to the sensitive nature of assets residing in that network' },
+    { name: 'Datacenter networks', desc: 'The network within the datacenter. Usually, this network' },
+    { name: 'Wireless networks', desc: 'Any wireless networks within the network, with the exception of public networks' },
+    { name: 'Office networks', desc: 'All networks that are used for office purposes, including printer networks' },
+    { name: 'Office location', desc: 'All physical office locations, with the exception of the main office' },
+    { name: 'Datacenter location', desc: 'The physical location of a datacenter' },
+    { name: 'Main office location', desc: 'The physical location of the main office' },
+  ],
+  tech: [
+    { name: 'Forensic host analysis', desc: 'Full forensic analysis of hosts (servers and laptops)' },
+    { name: 'Memory forensics', desc: 'Forensic investigation of host memory' },
+    { name: 'Querying', desc: 'Looking for a specific string or pattern in a data set' },
+    { name: 'Stack counting', desc: 'Counting the number of items based upon one or more characteristics' },
+    { name: 'Grouping', desc: 'Creating groups of interesting elements and using those groups to look for further patterns' },
+    { name: 'Clustering', desc: 'Using specific characteristics to create clusters of systems (example algorithms: k-means, nearest neighbour)' },
+    { name: 'Statistical analysis', desc: 'Any other form of statistical analysis. This is a broad category' },
+    { name: 'Machine learning', desc: 'Application of supervised and unsupervised machine learning algorithms' },
+    { name: 'Frequency Analysis', desc: 'Security analytics technique that identifies automated cyber threats and data breaches by detecting abnormal volumes or patterns in network traffic' },
+  ],
+  // Machine-learning threat hunt portfolio — empty base; entries are added by the team in References.
+  ml: [],
+};

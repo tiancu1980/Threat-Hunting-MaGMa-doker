@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/app.js?v=8"></script>
+<style>
+  .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent), var(--bg); }
+  .login-card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 30px 28px; box-shadow: var(--shadow); animation: fadeUp .4s ease both; }
+  .login-card .brand { justify-content: center; margin-bottom: 24px; font-size: 19px; }
+  .login-card .brand .logo { width: 40px; height: 40px; font-size: 20px; }
+  .login-card .btn { width: 100%; justify-content: center; margin-top: 6px; }
+  .login-hint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; }
+  .login-err { color: var(--danger); font-size: 13px; margin-bottom: 12px; min-height: 16px; }
+  .login-sub { text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="brand"><span class="logo">M</span> HuntFlow</div>
+    <p class="login-sub">Sign in to your customer workspace</p>
+    <div class="field"><label class="req">Username</label><input id="u" type="text" class="f" autocomplete="username" placeholder="e.g. admin"></div>
+    <div class="field"><label class="req">Password</label><input id="p" type="password" class="f" autocomplete="current-password" placeholder="••••••••"></div>
+    <div class="login-err" id="err"></div>
+    <button class="btn primary" id="go">Sign in</button>
+    <p class="login-hint">First run: <b>admin</b> / <b>admin</b> — then change the password (topbar → ⚿).<br>Admin sets every other account's password on creation (Admin → Users &amp; roles).</p>
+  </div>
+</div>
+<script>
+(function () {
+  const landing = () => (App.nav(App.role()) || [['index.html', '']])[0][0];
+  if (App.user()) { location.replace(landing()); return; }
+  const err = document.getElementById('err');
+  async function login() {
+    const name = document.getElementById('u').value.trim().toLowerCase();
+    const pw = document.getElementById('p').value;
+    err.textContent = '';
+    if (!name || !pw) { err.textContent = 'Enter username and password.'; return; }
+    let h;
+    try { h = await App.hashPw(pw); }
+    catch { err.textContent = 'Password check unavailable here — open the app over https (or http://localhost).'; return; }
+    let r;
+    try { r = await fetch('/api/login', { method: 'POST', body: JSON.stringify({ name, passHash: h }) }); }
+    catch { err.textContent = 'The HuntFlow server is not reachable.'; return; }
+    if (r.status === 401) {
+      let e = ''; try { e = (await r.json()).error; } catch {}
+      err.textContent = e === 'unknown' ? 'Unknown user — ask your admin for an account.'
+        : e === 'nopass' ? 'No password set for this account — ask your admin to set one.'
+        : 'Incorrect password.';
+      return;
+    }
+    if (!r.ok) { err.textContent = 'Sign-in failed — try again.'; return; }
+    await App.hydrate();              // pull server state into this browser, then set the user
+    App.setUser(name);
+    location.replace(landing());
+  }
+  document.getElementById('go').onclick = login;
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  document.getElementById('u').focus();
+})();
+</script>
+</body>
+</html>

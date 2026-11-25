@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales Pitch · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/calculator-data.js"></script>
+<script src="js/app.js?v=8"></script>
+<style>
+  .pitch-ctl { display:flex; align-items:center; gap:8px; }
+  .pitch-ctl .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; min-width:86px; }
+</style>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead">
+    <h1>Sales Pitch</h1>
+    <span class="sub" id="scope-note">illustrative projections · based on the hunt library</span>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>Packaging <span class="count">(same pricing matrix as the Service Calculator)</span></h3>
+    <div class="sub" style="margin-bottom:12px">Pick the offer — the pitch below shows what the customer can expect. Projections are illustrative, based on our hunt library.</div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap">
+      <div class="pitch-ctl"><span class="lbl">Tier<span class="tip" data-tipkey="pTier" tabindex="0" aria-label="More information">i</span></span><select id="p-tier" class="select"></select></div>
+      <div class="pitch-ctl"><span class="lbl">Frequency<span class="tip" data-tipkey="pFreq" tabindex="0" aria-label="More information">i</span></span><select id="p-freq" class="select"><option value="weekly" selected>Weekly</option><option value="daily">Daily</option><option value="monthly">Monthly</option></select></div>
+      <div class="pitch-ctl"><span class="lbl">Assets<span class="tip" data-tipkey="pBand" tabindex="0" aria-label="More information">i</span></span><select id="p-band" class="select"></select></div>
+      <div class="pitch-ctl"><span class="lbl">Concurrent<span class="tip" data-tipkey="pConc" tabindex="0" aria-label="More information">i</span></span><select id="p-conc" class="select"><option>5</option><option>10</option><option selected>15</option><option>20</option><option>25</option></select></div>
+      <div class="pitch-ctl"><span class="lbl">Ad-hoc / mo<span class="tip" data-tipkey="pAdhoc" tabindex="0" aria-label="More information">i</span></span><select id="p-adhoc" class="select"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></div>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis" style="margin-top:16px"></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card reveal">
+      <h3>Delivery forecast <span class="tip" data-tipkey="cForecast" tabindex="0" aria-label="More information">i</span> <span class="count">(first 12 months · mock)</span></h3>
+      <div id="sp1"></div><div class="sparklbl" id="sp1lbl"></div>
+      <div id="sp2"></div><div class="sparklbl" id="sp2lbl"></div>
+      <div class="scroll" style="margin-top:12px;max-height:none">
+        <table><thead id="months"></thead><tbody id="monthsb"></tbody></table>
+      </div>
+    </div>
+    <div class="card reveal" style="animation-delay:80ms">
+      <h3>Tier promise <span class="tip" data-tipkey="cTier" tabindex="0" aria-label="More information">i</span> <span class="count" id="tier-name"></span></h3>
+      <div class="sub" style="margin:8px 0" id="tier-types"></div>
+      <div style="font-size:13px" id="tier-desc"></div>
+    </div>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>ATT&amp;CK coverage by tactic <span class="tip" data-tipkey="cTact2" tabindex="0" aria-label="More information">i</span> <span class="count">what this program covers</span></h3>
+    <div id="tactics"></div>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>What they get <span class="tip" data-tipkey="cSamples" tabindex="0" aria-label="More information">i</span> <span class="count">sample hunts from our library</span></h3>
+    <div class="sub" style="margin-bottom:12px">Real hunt types from the MAGMA library — what a typical engagement looks like.</div>
+    <div class="scroll">
+      <table><thead><tr>
+        <th>ID</th><th>Subject</th><th>L1 → L2</th><th>Tactics</th><th>Typical dwell</th><th>Incidents found</th>
+      </tr></thead><tbody id="samples"></tbody></table>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc, C = window.CALC;
+  const $ = id => document.getElementById(id);
+  const bandIdx = { 500: 0, 1500: 1, 5000: 2, 10000: 3, 20000: 4, '20000+': 5 };
+  const SIMS = 300;
+
+  // deterministic PRNG seeded from the package, so the same offer always shows the same forecast
+  function rng(seed) {
+    let s = 1779033703;
+    for (let i = 0; i < seed.length; i++) { s = Math.imul(s ^ seed.charCodeAt(i), 3432918353); s = (s << 13) | (s >>> 19); }
+    return function () { s = Math.imul(s ^ (s >>> 16), 2246822507); s = Math.imul(s ^ (s >>> 13), 3266489909); return ((s ^= s >>> 16) >>> 0) / 4294967296; };
+  }
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+
+  function render() {
+    if (!['admin', 'sales'].includes(App.role())) {
+      document.querySelector('.page').innerHTML = `<div class="card deny"><div class="code">403</div><p>The sales pitch is for the <b>Sales</b> role (visible to Admin).</p></div>`;
+      return;
+    }
+
+    // offer → same formula as the Service Calculator
+    const tier = $('p-tier').value, bi = bandIdx[$('p-band').value], m = C.matrix[tier];
+    const freq = $('p-freq').value;
+    // daily is derived (workbook matrix has no daily column): weekly × 5
+    const scheduled = (freq === 'daily' ? m.weekly[bi] * 5 : m[freq][bi]);
+    const nAdhoc = parseInt($('p-adhoc').value, 10);
+    const adhoc = nAdhoc * m.adhoc[bi];
+    const conc = parseInt($('p-conc').value, 10);
+    const mult = (C.multipliers.find(x => conc <= x[0]) || [25, 5])[1];
+    const hoursMo = (scheduled + adhoc) * mult;
+    const runsMo = conc + nAdhoc;
+    const runsYr = Math.round(runsMo * 12);
+
+    // Monte Carlo over the backlog: sample each hunt's outcomes from the empirical
+    // distributions (incidents / recs / dwell per hunt), SIMS × 12 months × runs/mo
+    const all = App.tenants().flatMap(t => App.hunts(t.id));
+    const incV = all.map(h => h.incidents || 0), recV = all.map(h => h.recs || 0), dwV = all.filter(h => h.dwell > 0).map(h => h.dwell);
+    const pick = (r, a) => a.length ? a[Math.floor(r() * a.length)] : 0;
+    const ramp = [0.5, 0.8, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    const yrInc = [], yrRec = [], moInc = Array.from({ length: 12 }, () => []), moDw = Array.from({ length: 12 }, () => []);
+    const pkgSeed = tier + '|' + $('p-freq').value + '|' + bi + '|' + nAdhoc + '|' + conc;
+    // month-to-month variation (fixed per package) so the forecast isn't a flat line
+    const rf = rng(pkgSeed + '|m');
+    const monthF = Array.from({ length: 12 }, () => 0.85 + rf() * 0.3);
+    for (let sim = 0; sim < SIMS; sim++) {
+      const r = rng(pkgSeed + '|' + sim);
+      let yi = 0, yr = 0;
+      for (let mo = 0; mo < 12; mo++) {
+        const n = Math.max(1, Math.round(runsMo * ramp[mo] * (0.85 + r() * 0.3)));
+        let mi = 0, mr = 0, md = 0;
+        for (let h = 0; h < n; h++) { mi += pick(r, incV); mr += pick(r, recV); if (dwV.length) md += pick(r, dwV); }
+        mi = Math.round(mi * 10) / 10;
+        moInc[mo].push(mi); moDw[mo].push(dwV.length ? Math.round(md / n) : 0);
+        yi += mi; yr += mr;
+      }
+      yrInc.push(yi); yrRec.push(Math.round(yr));
+    }
+    const p10 = a => q(a, 0.10), p50 = a => q(a, 0.50), p90 = a => q(a, 0.90);
+    const mean = a => Math.round(a.reduce((s, x) => s + x, 0) / a.length);
+    const incLo = p10(yrInc), incMid = p50(yrInc), incHi = p90(yrInc);
+    const recLo = p10(yrRec), recMid = p50(yrRec), recHi = p90(yrRec);
+    const dwellMid = p50(moDw.flat());
+    const tacts = new Set(); all.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(x => tacts.add(x)));
+    const l1s = new Set(all.map(h => h.l1));
+
+    const tiles = [
+      ['Planned runs / month', runsMo, '', 'accent', 'layers', 'sRunsMo'],
+      ['Hunts per year', runsYr, '', 'accent', 'refresh', 'sRunsYr'],
+      [tier === 'T1' ? 'Committed hours / month (no reports)' : 'Committed hours / month (incl. reports)', Math.round(hoursMo * 100) / 100, ' h', 'violet', 'timer', 'sHoursS'],
+      ['ATT&CK tactics covered', tacts.size, '/14', 'accent', 'grid', 'sTact'],
+      ['Hunt themes (L1)', l1s.size, '', 'ok', 'list', 'sThemes'],
+      ['Incidents found / year (p50)', incMid, '  (' + incLo + '–' + incHi + ')', 'danger', 'alert', 'sIncYr'],
+      ['Security recs / year (p50)', recMid, '  (' + recLo + '–' + recHi + ')', 'violet', 'shield', 'sRecYr'],
+      ['Typical dwell detected (p50)', dwellMid, ' h', 'warn', 'clock', 'sDwellS'],
+    ];
+    const box = document.getElementById('kpis');
+    box.innerHTML = tiles.map(([l, v, sfx, c, ic, tk], i) =>
+      `<div class="kpi ${c} reveal" style="animation-delay:${i * 40}ms"><div class="icon">${App.icon(ic, 18)}</div><div class="num" data-v="${v}" data-sfx="${sfx}">0</div><div class="lbl">${l}${App.tip(tk)}</div></div>`).join('');
+    box.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, el.dataset.sfx || ''));
+
+    // 12-month forecast: Monte Carlo p10 / p50 / p90 per month
+    const sP10 = moInc.map(a => p10(a)), sP50 = moInc.map(a => p50(a)), sP90 = moInc.map(a => p90(a));
+    const hrs = monthF.map(f => Math.round(hoursMo * f * 10) / 10);
+    const runsMoM = ramp.map(f => Math.max(1, Math.round(runsMo * f)));
+
+    // chart with axes: y gridlines + labels, month labels, dots with values
+    function chart(vals, o) {
+      o = o || {};
+      const W = 620, H = 150, L = 42, R = 10, T = 14, B = 22;
+      const max = Math.max(1, ...vals, ...(o.band || [])) * 1.08;
+      const x = i => L + (i / (vals.length - 1 || 1)) * (W - L - R);
+      const y = v => T + (1 - v / max) * (H - T - B);
+      let g = '';
+      [0, .5, 1].forEach(f => { const v = max * f, yy = y(v);
+        g += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="var(--border)" stroke-width="1" stroke-dasharray="${f === 0 ? '' : '3 4'}"/>` +
+          `<text x="${L - 6}" y="${yy + 3.5}" text-anchor="end" font-size="10" fill="var(--muted)">${Math.round(v * 10) / 10}</text>`; });
+      let band = '';
+      if (o.band) {
+        band = `<polygon points="${o.band.map((v, i) => x(i) + ',' + y(v)).join(' ')} ${x(vals.length - 1)},${y(0)} ${x(0)},${y(0)}" fill="${o.stroke}" opacity=".14"/>`;
+      }
+      const pts = vals.map((v, i) => x(i) + ',' + y(v)).join(' ');
+      const dots = vals.map((v, i) =>
+        `<circle cx="${x(i)}" cy="${y(v)}" r="2.6" fill="${o.stroke}"/>` +
+        `<text x="${x(i)}" y="${y(v) - 6}" text-anchor="middle" font-size="9.5" fill="var(--text)" opacity=".85">${Math.round(v * 10) / 10}</text>`).join('');
+      const xl = vals.map((v, i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="var(--muted)">M${i + 1}</text>`).join('');
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${g}${band}<polyline points="${pts}" fill="none" stroke="${o.stroke}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>${dots}${xl}</svg>`;
+    }
+    document.getElementById('sp1').innerHTML = chart(sP50, { stroke: '#f0637a', band: sP90 });
+    document.getElementById('sp1lbl').textContent = 'incidents found / month — mid (shaded band = top 10% of ' + SIMS + ' Monte Carlo runs)';
+    document.getElementById('sp2').innerHTML = chart(hrs, { stroke: '#8b7cf6' });
+    document.getElementById('sp2lbl').textContent = 'committed hours / month (with month-to-month variation)';
+
+    // 12-month detail — every figure readable
+    const mrow = (i, c) => `<td class="mono" style="${c || ''}">${i + 1}</td>`;
+    document.getElementById('months').innerHTML =
+      '<tr><th>Month</th><th>Planned runs' + App.tip('cMonths') + '</th><th>Incidents (typical)</th><th>Incidents (top 10%)</th><th>Committed hours</th></tr>';
+    document.getElementById('monthsb').innerHTML =
+      Array.from({ length: 12 }, (_, i) =>
+        `<tr data-m="${i}">${mrow(i)}<td class="mono">${runsMoM[i]}</td>
+         <td class="mono">${sP50[i]}</td><td class="mono">${sP90[i]}</td><td class="mono">${hrs[i]} h</td></tr>`).join('');
+    document.querySelectorAll('#months tr[data-m]').forEach(tr => {
+      tr.onmouseenter = () => tr.style.background = 'var(--surface2)';
+      tr.onmouseleave = () => tr.style.background = '';
+    });
+
+    // ATT&CK coverage by tactic (whole library)
+    const per = {};
+    all.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(ta => { per[ta] = (per[ta] || 0) + 1; }));
+    const mx = Math.max(1, ...Object.values(per));
+    document.getElementById('tactics').innerHTML = App.TACTICS.map(ta => {
+      const v = per[ta] || 0;
+      return `<div class="tacticrow"><div class="name">${E(ta)}</div>
+        <div class="track"><div class="fill" data-w="${v / mx * 100}"></div></div>
+        <div class="val">${v}</div></div>`;
+    }).join('');
+    requestAnimationFrame(() => document.querySelectorAll('#tactics .fill').forEach(f => f.style.width = f.dataset.w + '%'));
+
+    // tier promise card
+    document.getElementById('tier-name').textContent = C.tiers[tier].name;
+    document.getElementById('tier-types').textContent = 'Hunting types: ' + C.tiers[tier].types;
+    document.getElementById('tier-desc').textContent = C.tiers[tier].desc + (tier === 'T1' ? ' This tier includes no written reports.' : '');
+
+    // sample hunts — recent finalized hunts from the library (no customer data)
+    const samples = all.filter(h => h.status === 'finalized').sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
+    document.getElementById('samples').innerHTML = samples.map(h =>
+      `<tr data-id="${E(h.id)}">
+        <td class="mono">${E(h.id)}</td><td>${E(h.subject)}</td>
+        <td>${E(h.l1)} → ${E(h.l2id)}</td>
+        <td>${(App.L1_TO_TACTIC[h.l1] || []).join(', ') || '—'}</td>
+        <td>${h.dwell ? h.dwell + ' h' : '—'}</td><td>${h.incidents || 0}</td>
+      </tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">No finalized hunts in the library yet.</td></tr>';
+    document.querySelectorAll('#samples tr[data-id]').forEach(tr => tr.onclick = () => location.href = 'hunts.html#' + tr.dataset.id);
+  }
+
+  App.seed().then(() => {
+    App.chrome();
+    $('p-tier').innerHTML = Object.keys(C.matrix).map(t => `<option value="${t}" ${t === 'T2' ? 'selected' : ''}>${C.tiers[t].name}</option>`).join('');
+    $('p-band').innerHTML = C.bands.map(b => `<option value="${b}" ${b === 1500 ? 'selected' : ''}>≤ ${b} assets</option>`).join('');
+    render();
+    App.onchange(render);
+    ['p-tier', 'p-freq', 'p-band', 'p-adhoc', 'p-conc'].forEach(id => $(id).onchange = render);
+  });
+})();
+</script>
+</body>
+</html>
