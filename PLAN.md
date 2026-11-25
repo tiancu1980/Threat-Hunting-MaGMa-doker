@@ -30,6 +30,10 @@ original plan's Caddy/8443/TLS sections).
   pushes, every boot hydrates. Same guarantees for this deployment.
 - **hunts table** — hybrid: named columns for the ~35 known fields + `data` JSON
   column for anything else (lossless round-trip, no per-field migration).
+- **Net-new in the QA phase (not in the original build plan)** — R10 content-negotiated
+  branded error pages, R11 admin branding (org name + logo, survives factory reset),
+  and the C1 stale-session redirect guard in `login.html`. All three added during the
+  2026-11-25 QA pass; see QA-FINDINGS.md.
 
 ## Residual risks (also in README)
 
@@ -38,6 +42,24 @@ original plan's Caddy/8443/TLS sections).
 - Merges are rev-wins per record; no field-level merge (same as the original).
 - Container runs as root; acceptable for a private single-user deployment.
 - Docker Desktop not auto-started after reboot → `docker start huntflow`.
+
+## QA & security (2026-11-25, plan approved)
+
+Test target: disposable `huntflow-qa` container (port 8090, anonymous `/data`
+volume) — the running `huntflow` + `huntflow-data` are never mutated by QA.
+Rules: max 2 agents at a time, one task per agent, agents READ-ONLY on the repo.
+
+| # | Task | Status | Result |
+|---|------|--------|--------|
+| Q0 | QA container `huntflow-qa` on :8090 (fresh volume) | done | running, fresh DB (admin, 0 hunts) |
+| Q1 | A1 server audit (scout, read-only): authn/authz/merge/traversal/DoS/headers | done | verified vs code: 7 real findings (S1-S7, 2 high) + 8 rejected false positives → QA-FINDINGS.md §1 |
+| Q2 | A2 client audit (scout, read-only): XSS surface, storage, hashPw, ?v= refs | done | verified vs code: no exploitable XSS — every data-derived `innerHTML` escapes via esc()/E(); no eval/Function/document.write; sales:220 unescaped lookup is a hardcoded constant; ?v= consistent (js 8 / css 6); A2 noise rejected → QA-FINDINGS.md §2 |
+| Q3 | B1 black-box API attack (terminal) vs :8090 only — after A1/A2 | done | B1 agent failed to hand back twice (empty transcript) → matrix re-run in main session vs a freshly recreated `huntflow-qa`: **S1 CONFIRMED (self-elevation + admin takeover + role demotion), S2 CONFIRMED (oracle 200 on another user's pw), S3/S4/S5/S6 CONFIRMED; unauthed 4/4 401, forged token 401, reset 403 for non-admin; new S8 (role default 'analyst' demotion) → QA-FINDINGS.md §3 |
+| Q4 | B2 functional browser QA (browser) vs :8090 — after Q3 (shared state) | done | all 10 steps pass (QA-FINDINGS.md §4): 12-page walk 0 console errors; user create + 2-context login; change-pw cycle (wrong current / weak-blocked / success / old rejected / new accepted); analyst hunt edit; two-tab propagation ≤1 poll cycle; export 10 keys/57 hunts; factory reset → 57 hunts + bob deleted + admin/admin; fresh-context bootstrap 401; only console error = expected 401 after bob deleted |
+| Q5 | `QA-FINDINGS.md` consolidated (severity/file:line/evidence/action) | done | §1 server (S1-S8), §2 client (no XSS), §3 B1 matrix, §4 B2, remediation plan R1-R9 + recommendations, retesting plan (6 stages), best-practices checklist |
+| Q6 | Triage + safe fixes (main session) + re-run negative tests | done | all R1–R8 applied + re-verified; R9 healthcheck; + R10 branded errors, R11 branding (user requests), C1 redirect-loop fix (found in retest). Restest: retest1.py **35/35**, R5 3/3, restart persistence pass, R9 `healthy`, C1 ghost→1 bootstrap hit (was ~16 req/s), B2 re-run 12 pages 0 console errors + user create/login + hunt edit/propagation + factory reset (branding survives). Image rebuilt, `huntflow-qa` recreated → QA-FINDINGS.md "Restest results" |
+| Q7 | Re-verify: E2E 5/5 on real container, browser, remove `huntflow-qa` | pending | |
+| Q8 | Git commit (ReaverVision, no Co-Authored-By) | pending | |
 
 ## Deploy
 

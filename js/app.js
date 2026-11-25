@@ -232,11 +232,12 @@
       const r = await fetch('/api/bootstrap', { cache: 'no-store' });
       if (r.status === 401) {
         if (!/login\.html$/.test(location.pathname)) location.replace('login.html');
-        return;
+        return '401';
       }
-      if (!r.ok) return;                     // 404 = nothing stored yet — seed locally
+      if (!r.ok) return 'other';             // 404 = nothing stored yet — seed locally
       applyRemote(await r.json());
-    } catch {}
+      return 'ok';
+    } catch { return 'down'; }
   }
   // Apply a server snapshot. Rules: hunts = union by id, strictly higher rev
   // wins (local survives on higher rev; a pull can never shrink the backlog);
@@ -596,7 +597,7 @@
     const bar = document.createElement('header');
     bar.className = 'topbar';
     bar.innerHTML =
-      '<div class="brand"><span class="logo">M</span> HuntFlow <small id="t-tenantname">' + esc(tenantName()) + '</small></div>' +
+      '<div class="brand"><span class="logo" id="t-logo">M</span> <span id="t-brandname">HuntFlow</span> <small id="t-tenantname">' + esc(tenantName()) + '</small></div>' +
       '<div class="spacer"></div>' +
       '<select class="select" id="t-tenant" title="Tenant"></select>' + tip('tenant') +
       '<span style="display:flex;align-items:center;gap:8px">' +
@@ -607,6 +608,7 @@
       '<select class="select" id="t-range" title="Range">' +
       '<option value="30">30d</option><option value="90">90d</option><option value="365">1y</option><option value="1095">3y</option></select>' + tip('range');
     document.body.prepend(bar);
+    loadBrand();
     armTips();
     // presence: stamp last activity (synced via the auto-sync file); dot = green < 5 min
     if (user()) { const p = get(LS.presence, {}); p[user()] = new Date().toISOString(); set(LS.presence, p); }
@@ -967,6 +969,25 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
   }
 
+  // ---------- branding: org name + logo set by the admin (server meta) ----------
+  // Unauthenticated by design — the login page and the error pages need it.
+  async function loadBrand() {
+    try {
+      const r = await fetch('/api/brand', { cache: 'no-store' });
+      if (!r.ok) return;
+      const b = await r.json();
+      document.querySelectorAll('.brand').forEach(el => {
+        const lg = el.querySelector('.logo');
+        if (b.logo && lg) {
+          lg.innerHTML = '<img src="' + b.logo + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:8px">';
+          lg.style.background = 'transparent';
+        }
+        const bn = el.querySelector('#t-brandname');
+        if (bn) bn.textContent = b.org || 'HuntFlow';
+      });
+    } catch {}
+  }
+
   window.App = {
     TACTICS, L1_TO_TACTIC, GLOBAL_ROLES, tip, TIPS,
     user, setUser, logout, userRole,
@@ -979,6 +1000,7 @@
     hunts, saveHunt, setStatus, schedule, shuffle, backlog, nextSession, pendingApproval, isRunnable,
     kpis, inRange, maturity, nav, onchange, chrome, countUp, esc,
     spark, icon, assignments, runsPerMonth: RUNS_PER_MONTH,
+    loadBrand,
     dataKeys: () => DATA_KEYS.slice(),
     wipe: () => Object.keys(localStorage).filter(k => k.startsWith('huntflow_')).forEach(k => localStorage.removeItem(k)),
     hydrate,

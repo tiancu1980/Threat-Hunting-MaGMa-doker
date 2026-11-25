@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/app.js?v=10"></script>
 <style>
   .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px;
     background: radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent), var(--bg); }
@@ -25,7 +25,7 @@
 <body>
 <div class="login-wrap">
   <div class="login-card">
-    <div class="brand"><span class="logo">M</span> HuntFlow</div>
+    <div class="brand"><span class="logo" id="t-logo">M</span> <span id="t-brandname">HuntFlow</span></div>
     <p class="login-sub">Sign in to your customer workspace</p>
     <div class="field"><label class="req">Username</label><input id="u" type="text" class="f" autocomplete="username" placeholder="e.g. admin"></div>
     <div class="field"><label class="req">Password</label><input id="p" type="password" class="f" autocomplete="current-password" placeholder="••••••••"></div>
@@ -35,9 +35,16 @@
   </div>
 </div>
 <script>
-(function () {
+(async () => {
   const landing = () => (App.nav(App.role()) || [['index.html', '']])[0][0];
-  if (App.user()) { location.replace(landing()); return; }
+  if (App.user()) {
+    // stale-user guard: if the server no longer accepts this browser (reset DB,
+    // wiped cookie) a plain redirect would ping-pong login <-> landing forever;
+    // verify first and drop the stale identity instead
+    const st = await App.hydrate();
+    if (st === '401') { localStorage.removeItem('huntflow_user'); return; }
+    location.replace(landing()); return;
+  }
   const err = document.getElementById('err');
   async function login() {
     const name = document.getElementById('u').value.trim().toLowerCase();
@@ -65,6 +72,7 @@
   document.getElementById('go').onclick = login;
   document.addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
   document.getElementById('u').focus();
+  App.loadBrand();
 })();
 </script>
 </body>

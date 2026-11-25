@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/app.js?v=10"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -20,6 +20,7 @@
   if (!App.user()) { location.replace('login.html'); return; }
   const E = App.esc;
   let editing = null, renaming = null;
+  let brLogo = '', brLoaded = false;   // branding: logo data-URI pending save; fetch once per page load
   const ROLE_COLORS = { admin: '#00e676', manager: '#ffb300', analyst: '#4fc3f7', sdm: '#26a69a', sales: '#ba68c8' };
   const isOnline = name => {
     const p = JSON.parse(localStorage.getItem('huntflow_presence') || '{}');
@@ -141,6 +142,30 @@
           </select>` : ''}
         </div>
       </div>`; }).join('') : '<div style="color:var(--muted)">No SDM users yet.</div>'}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Branding <span class="count">organization</span></h3>
+      <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:12px">
+        Personalize the experience: the name and logo shown on the login page, the topbar and error pages.
+        Empty values keep the HuntFlow defaults; a factory reset does not clear the branding.
+      </p>
+      <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label class="sub" style="color:var(--muted);font-size:12px">Organization name</label>
+          <input type="text" id="br-org" class="f" placeholder="e.g. ESG Group" maxlength="100" style="width:230px">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label class="sub" style="color:var(--muted);font-size:12px">Logo (png / jpeg / webp / svg, up to ~1 MB)</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="file" id="br-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+            <button class="btn ghost" id="br-pick">Choose image…</button>
+            <img id="br-preview" alt="" style="display:none;width:40px;height:40px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:var(--bg)">
+            <button class="btn ghost" id="br-clear" hidden title="Remove logo">remove</button>
+          </div>
+        </div>
+        <button class="btn primary" id="br-save">Save branding</button>
+      </div>
+      <span class="hint" id="br-info" style="display:block;margin-top:10px"></span>
     </div>
     <div class="card" style="margin-top:16px">
       <h3>Data — backup &amp; restore <span class="count">export / import</span></h3>
@@ -290,6 +315,54 @@
       localStorage.setItem('huntflow_sdm_assign', JSON.stringify(map));
       render();
     });
+    // ---- branding: org name + logo (server meta; survives a factory reset) ----
+    if (!brLoaded) {
+      brLoaded = true;   // fill the form once per page load — re-renders must not clobber typed input
+      fetch('/api/brand', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(br => {
+        if (!br) return;
+        document.getElementById('br-org').value = br.org || '';
+        if (br.logo) {
+          brLogo = br.logo;
+          const pv = document.getElementById('br-preview');
+          pv.src = br.logo; pv.style.display = '';
+          document.getElementById('br-clear').hidden = false;
+        }
+      }).catch(() => {});
+    }
+    document.getElementById('br-pick').onclick = () => document.getElementById('br-file').click();
+    document.getElementById('br-file').onchange = e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (f.size > 1024 * 1024) return window.toast('Image is larger than 1 MB');
+      const rd = new FileReader();
+      rd.onload = () => {
+        brLogo = rd.result;
+        const pv = document.getElementById('br-preview');
+        pv.src = brLogo; pv.style.display = '';
+        document.getElementById('br-clear').hidden = false;
+      };
+      rd.readAsDataURL(f);
+    };
+    document.getElementById('br-clear').onclick = () => {
+      brLogo = '';
+      const pv = document.getElementById('br-preview');
+      pv.removeAttribute('src'); pv.style.display = 'none';
+      document.getElementById('br-clear').hidden = true;
+    };
+    document.getElementById('br-save').onclick = async () => {
+      const org = document.getElementById('br-org').value.trim();
+      let r;
+      try { r = await fetch('/api/brand', { method: 'POST', body: JSON.stringify({ org, logo: brLogo }) }); }
+      catch { return window.toast('Server not reachable'); }
+      if (!r.ok) {
+        let m = 'Failed to save branding';
+        try { m = (await r.json()).error || m; } catch {}
+        return window.toast(m);
+      }
+      App.loadBrand();
+      document.getElementById('br-info').textContent = 'Branding saved — shown on the login page, the topbar and error pages.';
+      window.toast('Branding saved');
+    };
     // ---- data export / import ----
     const dKeys = () => App.dataKeys();
     document.getElementById('d-export').onclick = () => {
