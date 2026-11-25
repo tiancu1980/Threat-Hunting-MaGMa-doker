@@ -74,6 +74,9 @@ make that explicit.
 | M1 | Promote local WAL `huntflow.db` → `huntflow-data` volume | done | `PRAGMA wal_checkpoint(TRUNCATE)` → standalone 90 KB copy (57 hunts); verify-before-swap (asserted 57); old volume DB kept as `/data/huntflow.old.bak` |
 | M2 | Kill 3 stray host `server.py` procs; recreate `huntflow` from fixed image | done | single container on `0.0.0.0:8080`, healthy, serving the migrated 57 hunts |
 | M3 | Document upgrade persistence (README §Upgrading + here) | done | named volume survives `build`/`rm`/recreate; never `docker volume rm huntflow-data`; WAL-safe backup one-liner |
+| M4 | Versioned, idempotent schema migration in code — `SCHEMA_VERSION` + `migrate()` keyed on `PRAGMA user_version` | done | runs on **every** startup, no-op when current; fresh-DB idempotency test green (0→1, 9 tables, admin, then no-op); production stamped 0→1 (57 hunts), no-op restart confirmed (stays 1 / 57) |
+| M5 | Docs — `CLAUDE.md` §Schema & migrations (add-a-migration recipe) + README §Upgrading pointer | done | `CLAUDE.md` is gitignored (local, per project rule) so it ships to this machine only; README pointer + in-code comments carry it to any clone |
+| M6 | Git commit (ReaverVision, no Co-Authored-By) | done | new commit on top of 3b88c62: `server.py` migration + `README.md` + `PLAN.md`; `CLAUDE.md` left out (ignored) |
 
 ## Deploy
 

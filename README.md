@@ -42,6 +42,11 @@ Data is lost **only** if the volume itself is removed: never `docker volume rm
 huntflow-data`, and be careful with `docker volume prune` / `docker system
 prune -a` and a Docker Desktop reinstall — each can drop it.
 
+Schema changes ride along automatically: on every start the server runs an
+idempotent, versioned migration (`PRAGMA user_version`), so new features that
+reshape the schema upgrade the existing DB in place — no manual step. How to add
+one: `CLAUDE.md` §Schema & migrations.
+
 Backup before you upgrade (WAL-safe, one file, no downtime):
 
 ```

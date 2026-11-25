@@ -100,6 +100,30 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, created R
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 
+# Schema version. The DDL above (re)creates every table with IF NOT EXISTS, so a
+# rebuild never touches existing data. Bump SCHEMA_VERSION and add a guarded step
+# in migrate() ONLY when a feature reshapes a table the DDL can't touch (add or
+# rename a column, change a type). A new field in the hunts.data JSON or a new
+# huntflow_* meta key needs NO version bump — those are free-form.
+SCHEMA_VERSION = 1
+
+
+def migrate():
+    """Versioned, idempotent migration. Runs on EVERY startup: a fresh DB
+    (user_version 0) or any pre-migration DB applies the steps below; a current
+    DB is a no-op. The version lives in the file header (PRAGMA user_version),
+    so it survives rebuilds and travels with the DB on the volume."""
+    v = CONN.execute('PRAGMA user_version').fetchone()[0]
+    if v < SCHEMA_VERSION:
+        # v0 -> v1 (baseline): nothing to reshape — DDL built the current tables.
+        # Add future steps here, oldest first, each guarded by its target version:
+        #   if v < 2:
+        #       CONN.execute('ALTER TABLE hunts ADD COLUMN priority TEXT')
+        print('schema: migrated %d -> %d' % (v, SCHEMA_VERSION))
+        # trusted integer constant — PRAGMA user_version can't take a bind param
+        CONN.execute('PRAGMA user_version = %d' % int(SCHEMA_VERSION))
+        CONN.commit()
+
 
 def init_db():
     global CONN
@@ -108,6 +132,7 @@ def init_db():
     CONN.execute('PRAGMA journal_mode=WAL')
     CONN.executescript(DDL)
     CONN.commit()
+    migrate()
     startup_seed()
 
 
