@@ -20,9 +20,34 @@ with a policy password.
 
 ## Data
 
-Everything lives in one SQLite file on the `huntflow-data` volume:
+Everything lives in one SQLite file on the `huntflow-data` **named volume**:
 `/data/huntflow.db` — hunts, users, tenants, SLAs, SDM assignments, references,
-presence, flags. Backup = copy that file.
+presence, flags. The database runs in WAL mode (a `-wal`/`-shm` pair sits beside
+the main file); see Upgrading for how to back it up safely.
+
+## Upgrading (data survives)
+
+The `huntflow-data` named volume is decoupled from the container and the image:
+it survives `docker build` and `docker rm huntflow`. To upgrade, rebuild and
+re-run against the **same volume name** — your hunts and accounts come straight
+back:
+
+```
+docker build -t huntflow .
+docker rm huntflow          # removes the container only, not the volume
+docker run -d --name huntflow -p 8080:8080 -v huntflow-data:/data huntflow
+```
+
+Data is lost **only** if the volume itself is removed: never `docker volume rm
+huntflow-data`, and be careful with `docker volume prune` / `docker system
+prune -a` and a Docker Desktop reinstall — each can drop it.
+
+Backup before you upgrade (WAL-safe, one file, no downtime):
+
+```
+docker exec huntflow python -c "import sqlite3; c=sqlite3.connect('/data/huntflow.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
+docker cp huntflow:/data/huntflow.db .\huntflow-backup.db
+```
 
 ## Without Docker (local test)
 

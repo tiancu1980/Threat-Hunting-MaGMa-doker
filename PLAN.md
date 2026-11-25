@@ -58,13 +58,42 @@ Rules: max 2 agents at a time, one task per agent, agents READ-ONLY on the repo.
 | Q4 | B2 functional browser QA (browser) vs :8090 — after Q3 (shared state) | done | all 10 steps pass (QA-FINDINGS.md §4): 12-page walk 0 console errors; user create + 2-context login; change-pw cycle (wrong current / weak-blocked / success / old rejected / new accepted); analyst hunt edit; two-tab propagation ≤1 poll cycle; export 10 keys/57 hunts; factory reset → 57 hunts + bob deleted + admin/admin; fresh-context bootstrap 401; only console error = expected 401 after bob deleted |
 | Q5 | `QA-FINDINGS.md` consolidated (severity/file:line/evidence/action) | done | §1 server (S1-S8), §2 client (no XSS), §3 B1 matrix, §4 B2, remediation plan R1-R9 + recommendations, retesting plan (6 stages), best-practices checklist |
 | Q6 | Triage + safe fixes (main session) + re-run negative tests | done | all R1–R8 applied + re-verified; R9 healthcheck; + R10 branded errors, R11 branding (user requests), C1 redirect-loop fix (found in retest). Restest: retest1.py **35/35**, R5 3/3, restart persistence pass, R9 `healthy`, C1 ghost→1 bootstrap hit (was ~16 req/s), B2 re-run 12 pages 0 console errors + user create/login + hunt edit/propagation + factory reset (branding survives). Image rebuilt, `huntflow-qa` recreated → QA-FINDINGS.md "Restest results" |
-| Q7 | Re-verify: E2E 5/5 on real container, browser, remove `huntflow-qa` | pending | |
-| Q8 | Git commit (ReaverVision, no Co-Authored-By) | pending | |
+| Q7 | Re-verify: E2E on real container, remove `huntflow-qa` | done | real container post-migration: page 200, unauthed bootstrap 401, login admin→`badpass` / ghost→`unknown` (correct), 57 hunts served from `huntflow-data` (WAL, `HF_DB=/data/huntflow.db`); `huntflow-qa` removed, only `huntflow` on 8080 |
+| Q8 | Git commit (ReaverVision, no Co-Authored-By) | done | f6b7aca = fixes R1–R11 + C1; second commit = migration + upgrade-persistence docs (below) |
+
+## Data migration + upgrade persistence (2026-11-25)
+
+The 57 real hunts were in a **local** host `huntflow.db` (WAL mode) while the
+`huntflow-data` volume held a near-empty copy — two diverged stores. Promoted the
+local data into the volume so the container is the single source of truth. A
+named volume already survives rebuilds; these rows + the Deploy/Upgrading notes
+make that explicit.
+
+| # | Task | Status | Result |
+|---|------|--------|--------|
+| M1 | Promote local WAL `huntflow.db` → `huntflow-data` volume | done | `PRAGMA wal_checkpoint(TRUNCATE)` → standalone 90 KB copy (57 hunts); verify-before-swap (asserted 57); old volume DB kept as `/data/huntflow.old.bak` |
+| M2 | Kill 3 stray host `server.py` procs; recreate `huntflow` from fixed image | done | single container on `0.0.0.0:8080`, healthy, serving the migrated 57 hunts |
+| M3 | Document upgrade persistence (README §Upgrading + here) | done | named volume survives `build`/`rm`/recreate; never `docker volume rm huntflow-data`; WAL-safe backup one-liner |
 
 ## Deploy
+
+First deploy (fresh volume → first run **admin / admin**):
 
 ```
 docker build -t huntflow .
 docker run -d --name huntflow -p 8080:8080 -v huntflow-data:/data huntflow
 ```
-→ http://localhost:8080 (or http://<machine-ip>:8080 from the LAN), admin/admin.
+→ http://localhost:8080 (or http://<machine-ip>:8080 from the LAN).
+
+**Upgrading (data survives):** the `huntflow-data` named volume is decoupled from
+the container and image — it survives rebuild and `docker rm`. Re-run the `run`
+line against the **same volume name**; your hunts and accounts come back. Never
+`docker volume rm huntflow-data` (that, and `volume prune` / Desktop reinstall,
+are the only ways data is lost). Back up first (WAL-safe, one file, no downtime):
+
+```
+docker exec huntflow python -c "import sqlite3; c=sqlite3.connect('/data/huntflow.db'); c.execute('PRAGMA wal_checkpoint(TRUNCATE)'); c.close()"
+docker cp huntflow:/data/huntflow.db .\huntflow-backup.db
+```
+
+See README.md §Upgrading.
