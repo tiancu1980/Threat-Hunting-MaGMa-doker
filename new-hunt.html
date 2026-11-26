@@ -36,6 +36,7 @@
     document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
     document.getElementById('body').innerHTML = can ? `
       <div class="card" style="max-width:760px">
+        <div class="field"><label class="req">Customer</label><select id="f-cust" class="f" style="max-width:320px">${App.accessibleTenants().map(t => `<option value="${E(t.id)}" ${t.id === App.tenant() ? 'selected' : ''}>${E(t.name)}</option>`).join('')}</select></div>
         <div class="field"><label class="req">Subject</label><input id="f-sub" type="text" class="f" placeholder="e.g. Detect Tor related process"></div>
         <div class="grid g2">
           <div class="field"><label class="req">L1 Kill chain</label><select id="f-l1" class="f">${L1.map(x => `<option>${x}</option>`).join('')}</select></div>
@@ -80,12 +81,10 @@
       const sub = document.getElementById('f-sub').value.trim();
       const hyp = document.getElementById('f-hyp').value.trim();
       if (!sub || !hyp) { window.toast('Subject and hypothesis are required'); return; }
-      const all = App.hunts();
-      const year = new Date().getFullYear();
-      const n = all.filter(h => h.id.startsWith('HUNT-' + year)).length + 1;
+      const cust = document.getElementById('f-cust').value;
       const l2 = fL2.value, p2 = l2.indexOf(' — ');
       App.saveHunt({
-        id: 'HUNT-' + year + '-' + String(n).padStart(3, '0'), tenant: App.tenant(),
+        id: App.nextHuntId(), tenant: cust,
         l1: fL1.value, l1id: '', l2: p2 < 0 ? l2 : l2.slice(p2 + 3), l2id: p2 < 0 ? '' : l2.slice(0, p2),
         date: document.getElementById('f-date').value, subject: sub, hypothesis: hyp,
         mitre: document.getElementById('f-mitre').value, time: 0, dwell: 0,
