@@ -18,6 +18,12 @@
   </div>
   <p class="hint" style="color:var(--muted);margin:-10px 0 18px;font-size:13px">All threat hunts for this customer. Pull a number of them into the next hunting session — never-run hunts first, then the oldest last run.</p>
 
+  <div class="scoperow" style="display:flex;align-items:center;gap:10px;margin:0 0 14px;flex-wrap:wrap">
+    <span class="hint" style="font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:11px">View</span>
+    <select id="scope" class="f" style="max-width:300px"></select>
+    <span class="hint" id="scope-sub"></span>
+  </div>
+
   <div class="shufflebar reveal">
     <span class="hint">Pull hunts from the backlog into the next hunting session:</span>
     <input type="number" id="n" class="num" min="1" max="20" value="3">
@@ -54,6 +60,18 @@
   const canInitiate = () => ['admin', 'manager'].includes(App.role());  // admin + manager send to Initiate; other roles only queue
   const today = () => new Date().toISOString().slice(0, 10);
   let filter = 'all';
+  let scope = localStorage.getItem('huntflow_backlog_scope') || 'all';   // 'all' = aggregated portfolio, else one customer id
+  const HINT_SINGLE = 'All threat hunts for this customer. Pull a number of them into the next hunting session — never-run hunts first, then the oldest last run.';
+  const HINT_PORTFOLIO = 'Cross-customer portfolio — each hunt concept is grouped across every customer you can access. Run it separately per customer (own status, runs and KRI).';
+  const curTenant = () => scope === 'all' ? App.tenant() : scope;
+  const acc = () => App.accessibleTenants();
+  const tname = id => { const t = App.tenants().find(x => x.id === id); return t ? t.name : id; };   // App.tenantName() resolves only the current tenant, so resolve by id here
+  function buildScopeOptions() {
+    const s = document.getElementById('scope');
+    if (!s) return;
+    s.innerHTML = '<option value="all"' + (scope === 'all' ? ' selected' : '') + '>All customers (aggregated)</option>'
+      + acc().map(t => `<option value="${E(t.id)}"${t.id === scope ? ' selected' : ''}>${E(t.name)}</option>`).join('');
+  }
 
   function item(h, inSession) {
     const overdue = h.due && h.due < today() && h.status !== 'finalized';
@@ -92,10 +110,19 @@
     };
   }
   function render() {
-    const t = App.tenant();
+    buildScopeOptions();
+    if (scope !== 'all' && !acc().some(t => t.id === scope)) scope = 'all';   // customer no longer accessible → fall back
+    if (scope === 'all') renderPortfolio(); else renderSingle(scope);
+  }
+  function renderSingle(t) {
     const back = App.backlog(t).filter(h => filter === 'all' || h.status === filter);
     const sess = App.nextSession(t);
-    document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role() + ' · ' + App.rangeDays() + 'd view';
+    const sb = document.querySelector('.shufflebar'); if (sb) sb.style.display = '';
+    const hint = document.querySelector('.page > p.hint'); if (hint) hint.textContent = HINT_SINGLE;
+    const chips = document.getElementById('chips'); if (chips) chips.style.display = '';
+    const panels = document.querySelectorAll('.card.panel'); if (panels[1]) panels[1].style.display = '';
+    const sub = document.getElementById('scope-sub'); if (sub) sub.textContent = tname(t) + ' · single-customer view';
+    document.getElementById('scope-note').textContent = tname(t) + ' · ' + App.role() + ' · ' + App.rangeDays() + 'd view';
     document.getElementById('pool-note').textContent = back.length + ' in pool';
     document.getElementById('bc-count').textContent = '(' + App.backlog(t).length + ')';
     document.getElementById('ns-count').textContent = '(' + sess.length + ')';
@@ -105,6 +132,10 @@
     document.getElementById('session-list').innerHTML =
       sess.map((h, i) => item(h, true).replace('class="row-item"', `class="row-item" style="animation-delay:${i * 35}ms"`)).join('')
       || '<div style="color:var(--muted);padding:12px">Session queue is empty — shuffle hunts in.</div>';
+    if (!canShuffle()) { document.getElementById('shuffle').disabled = true; document.getElementById('all').disabled = true; document.getElementById('clear').disabled = true; }
+    wireActions();
+  }
+  function wireActions() {
     document.querySelectorAll('#backlog-list .row-item, #session-list .row-item').forEach(el => {
       el.addEventListener('click', (e) => {
         const act = e.target.dataset.act;
@@ -113,9 +144,68 @@
         else if (act === 'unsched') { App.saveHunt(Object.assign({}, App.hunts().find(x => x.id === id), { scheduled: false, session: '' })); window.toast(id + ' removed from session'); render(); }
         else if (act === 'init') { initiateDrawer(App.hunts().find(x => x.id === id)); }
         else if (act === 'appr') { const x = App.hunts().find(y => y.id === id); App.saveHunt(Object.assign({}, x, { approved: true })); window.toast(id + ' approved — analyst can now run it'); render(); }
+        else if (act === 'pinit') { const row = e.target.closest('.row-item'); const t = acc().find(x => x.id === row.dataset.tenant); pInitiate(row.dataset.key, t || { id: row.dataset.tenant, name: row.dataset.tenant }); }
       });
     });
-    if (!canShuffle()) { document.getElementById('shuffle').disabled = true; document.getElementById('all').disabled = true; document.getElementById('clear').disabled = true; }
+  }
+  function renderPortfolio() {
+    const a = acc();
+    const allBack = a.flatMap(t => App.backlog(t.id));
+    const groups = App.groupPortfolio(allBack);
+    const c = { new: 0, proposal: 0, refining: 0, finalized: 0 };
+    allBack.forEach(h => { if (c[h.status] !== undefined) c[h.status]++; });
+    const sb = document.querySelector('.shufflebar'); if (sb) sb.style.display = 'none';
+    const hint = document.querySelector('.page > p.hint'); if (hint) hint.textContent = HINT_PORTFOLIO;
+    const chips = document.getElementById('chips'); if (chips) chips.style.display = 'none';
+    const panels = document.querySelectorAll('.card.panel'); if (panels[1]) panels[1].style.display = 'none';
+    document.getElementById('scope-note').textContent = 'Portfolio · ' + App.role() + ' · ' + a.length + ' customers · ' + App.rangeDays() + 'd view';
+    document.getElementById('bc-count').textContent = '(' + allBack.length + ')';
+    const sub = document.getElementById('scope-sub');
+    if (sub) sub.textContent = allBack.length + ' hunts · new ' + c.new + ' · proposal ' + c.proposal + ' · refining ' + c.refining + ' · finalized ' + c.finalized;
+    document.getElementById('backlog-list').innerHTML = groups.map(g => {
+      const members = g.members;
+      const initiated = members.length;
+      const pending = a.filter(t => !members.some(m => m.tenant === t.id)).length;
+      const rows = members.map(pmemberRow).join('');
+      const notInit = a.filter(t => !members.some(m => m.tenant === t.id)).map(t => pnotRow(g, t)).join('');
+      return `<div class="card" style="margin-bottom:12px">
+        <div class="head"><h3>${E(g.subject)}</h3><span class="count">${initiated} of ${a.length} customers</span></div>
+        <div class="sub" style="margin:0 0 8px">${initiated} initiated · ${pending} pending</div>
+        ${rows}${notInit}
+      </div>`;
+    }).join('') || '<div class="sub" style="color:var(--muted);padding:12px">No hunts in the portfolio for these customers yet — use New Hunt to add one.</div>';
+    wireActions();
+  }
+  function pmemberRow(m) {
+    const cust = tname(m.tenant);
+    const overdue = m.due && m.due < today() && m.status !== 'finalized';
+    return `<div class="row-item" data-id="${E(m.id)}">
+      <span class="pill ${E(m.status)}">${E(m.status)}</span>
+      ${m.status === 'proposal' ? (m.approved ? '<span class="pill finalized" style="font-size:9px">approved</span>' : '<span class="pill refining" style="font-size:9px">awaiting</span>') : ''}
+      <div class="grow"><b>${E(cust)}</b> · ${E(m.id)}
+        <div class="sub">${(m.runs || 0)} runs · ${m.incidents || 0} incidents · ${m.vulns || 0} vulns${m.due ? ` · <span style="color:${overdue ? 'var(--danger)' : 'var(--muted)'}">due ${E(m.due)}${overdue ? ' overdue' : ''}</span>` : ''}</div>
+      </div>
+      ${canInitiate() && m.status === 'proposal' && !m.approved ? `<button class="btn sm primary" data-act="appr" title="Approve this proposal so the analyst can run it">${App.icon('check', 12)} approve</button>` : ''}
+      ${canInitiate() && m.status !== 'proposal' ? `<button class="btn sm ghost" data-act="init" title="Send to Initiate with a due date + customer">${App.icon('arrow-right', 12)} initiate</button>` : ''}
+    </div>`;
+  }
+  function pnotRow(g, t) {
+    return `<div class="row-item" data-key="${E(g.key)}" data-tenant="${E(t.id)}" style="opacity:.7">
+      <span class="pill new">not initiated</span>
+      <div class="grow"><b>${E(t.name)}</b> · ${E(g.subject)}</div>
+      ${canInitiate() ? `<button class="btn sm ghost" data-act="pinit" title="Initiate this hunt concept for ${E(t.name)}">${App.icon('plus', 12)} initiate</button>` : ''}
+    </div>`;
+  }
+  function pInitiate(groupKey, t) {
+    const d = App.drawer(`<h2>Initiate hunt</h2><div class="sub" style="margin-bottom:14px">Clone the concept for ${E(t.name)}</div><div class="field"><label class="req">Due date</label><input type="date" id="p-due" class="f"></div><button class="btn primary" id="p-go">Initiate</button>`, null);
+    d.querySelector('#p-go').onclick = () => {
+      const due = d.querySelector('#p-due').value;
+      if (!due) { window.toast('Pick a due date'); return; }
+      const cc = App.cloneHunt(groupKey, t.id, due);
+      d.classList.remove('open');
+      if (cc) { window.toast(t.name + ' → ' + cc.id + ' (due ' + due + ')'); render(); }
+      else window.toast('Already initiated for ' + t.name);
+    };
   }
   document.getElementById('chips').addEventListener('click', e => {
     const c = e.target.closest('.chip'); if (!c) return;
@@ -125,19 +215,24 @@
   });
   document.getElementById('shuffle').onclick = () => {
     const n = parseInt(document.getElementById('n').value, 10) || 3;
-    const ids = App.shuffle(n, App.tenant());
+    const ids = App.shuffle(n, curTenant());
     window.toast(ids.length ? 'Shuffled ' + ids.length + ' hunts → next session: ' + ids.join(', ') : 'Backlog pool is empty');
     render();
   };
   document.getElementById('all').onclick = () => {
-    const ids = App.shuffle(999, App.tenant());
+    const ids = App.shuffle(999, curTenant());
     window.toast(ids.length ? ids.length + ' hunts → next session' : 'Backlog pool is empty');
     render();
   };
   document.getElementById('clear').onclick = () => {
-    App.nextSession().forEach(h => App.saveHunt(Object.assign({}, h, { scheduled: false, session: '' })));
+    App.nextSession(curTenant()).forEach(h => App.saveHunt(Object.assign({}, h, { scheduled: false, session: '' })));
     window.toast('Session queue cleared'); render();
   };
+  document.getElementById('scope').addEventListener('change', e => {
+    scope = e.target.value;
+    localStorage.setItem('huntflow_backlog_scope', scope);
+    render();
+  });
 
   App.seed().then(() => { App.chrome(); render(); App.onchange(render); });
 })();

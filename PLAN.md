@@ -78,6 +78,35 @@ make that explicit.
 | M5 | Docs — `CLAUDE.md` §Schema & migrations (add-a-migration recipe) + README §Upgrading pointer | done | `CLAUDE.md` is gitignored (local, per project rule) so it ships to this machine only; README pointer + in-code comments carry it to any clone |
 | M6 | Git commit (ReaverVision, no Co-Authored-By) | done | new commit on top of 3b88c62: `server.py` migration + `README.md` + `PLAN.md`; `CLAUDE.md` left out (ignored) |
 
+## Import / export / factory-reset verification (2026-11-25)
+
+Confirmed the three admin data controls still work on the rebuilt image
+(versioned-migration `migrate()` + `SCHEMA_VERSION`). Tested on two disposable
+containers (`hf-qa-api` :8090, `hf-qa-ui` :8091, fresh volumes) — the live
+`huntflow` + `huntflow-data` were never touched.
+
+| # | Check | Path | Result |
+|---|-------|------|--------|
+| V1 | Export | `d-export` / `GET /api/bootstrap` | PASS — 10 dataKeys, 57 hunts, admin + demo tenant present |
+| V2 | Import | `d-import` / `POST /api/save` | PASS — mutated hunt merged back on re-export (status + comment) |
+| V3 | Factory reset (real UI) | `d-reset` browser button | PASS — 57 hunts + DEMO tenant restored, admin re-login OK, `pass_hash` = real PBKDF2 (len 111) |
+| V4 | Factory reset (synthetic API) | `POST /api/reset` with the server's own bootstrap snapshot | reveals a latent edge (below) — **not** a UI path |
+| V5 | Cleanup | remove QA containers + volumes | done — only `huntflow` + `huntflow-data` remain; 5 stray test files removed |
+
+**V4 — latent edge (not a live bug).** The real `d-reset` (admin.html:397)
+calls `App.wipe()` then `App.seed()`; the re-seed is **hunts + tenant only, no
+users key**, so the reset payload carries **no `huntflow_users`**. The server
+wipes the users table, `count(users)==0`, so `startup_seed()` re-creates
+**admin/admin** with a real PBKDF2 hash → reset always lands in a working state
+(V3). My synthetic test instead posted the server's own snapshot (which carries
+`huntflow_users=[{admin,'hf-set'}]`); a wipe-first reset then re-creates that
+user from the `hf-set` marker with a **NULL password**, and `count(users)==1`
+skips the `startup_seed()` safety net → login returns `nopass`. This payload is
+not producible by any UI button (import uses `/api/save`, which keeps the stored
+hash). Flagged as a **hardening opportunity only**: if a reset ever carries users
+whose hash ends up NULL, re-seed the default instead of leaving them locked out.
+No code change applied — outside "confirm it works," needs sign-off.
+
 ## Deploy
 
 First deploy (fresh volume → first run **admin / admin**):
@@ -100,3 +129,22 @@ docker cp huntflow:/data/huntflow.db .\huntflow-backup.db
 ```
 
 See README.md §Upgrading.
+
+## Multi-tenant portfolio & per-customer runs (2026-11-25)
+
+Feature: cross-customer **portfolio** backlog; one hunt **run separately per customer**
+(Option B: a template/origin hunt + per-customer clones via a new `templateId` field);
+a distinct **Risk (KRI)** tier; initiate + new-hunt for any accessible customer. **Full QA
+of the new feature + full regression that all existing features still work** (user
+requirement). Design: `docs/superpowers/specs/2026-11-25-multi-tenant-portfolio-design.md`.
+Option B = **no schema migration, no server change, KPI engine untouched** (`templateId`
+rides in the hunts `data` blob; a hunt with none is its own one-customer template).
+
+| # | Task | Status | Result |
+|---|------|--------|--------|
+| D1 | Design doc (A/B, data model, portfolio, KRI, access, two-gate QA, persistence+sync) | done | **approved by user 2026-11-26** ("go ahead"). Builder-check §16 + persistence §17 in the design. Implementation plan written: `docs/superpowers/plans/2026-11-25-multi-tenant-portfolio.md` (5 tasks, self-reviewed: spec coverage + types + Review Focus #1 pinned to Task 3) |
+| D2 | Build — `app.js` helpers + `backlog`/`new-hunt`/dashboard edits | in progress | T1 data-layer (`6fe0d3a`: `nextHuntId`/`accessibleTenants`/`groupPortfolio`/`cloneHunt`/`kri` + `?v=11`); T2 new-hunt customer picker (`f842c7b`); T3 cross-customer **portfolio backlog** (group by effective `templateId`, initiate-to-clone with dedupe guard, per-customer scope, SDM-scoped via `accessibleTenants`) — all verified in-browser: grouping, real customer-name labels (fixed `tname`), clone round-trip 60→61, dedupe→null, single-customer regression (shuffle bar + session intact). Remaining: T4 KRI card + manager per-customer columns |
+| D3 | QA Gate 1 — new feature (throwaway container) | pending | clone / initiate / re-initiate / portfolio / KRI / access / **persistence (restart + export→import)** / **multi-client sync (≤1 poll, rev-wins)** |
+| D4 | QA Gate 2 — full regression (all existing features) | pending | 12-page walk, login, import/export, reset, two-tab, per-customer KPIs, hunt lifecycle |
+| D5 | Live deploy — back up volume → rebuild → re-verify happy path | pending | — |
+| D6 | Git commit (ReaverVision, no Co-Authored-By) | pending | — |
