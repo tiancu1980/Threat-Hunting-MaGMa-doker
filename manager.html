@@ -29,6 +29,12 @@
 
   <div class="kpis" id="kpis"></div>
 
+  <div class="card reveal" style="margin-top:16px" data-kri>
+    <h3>Risk <span class="count">KRI · selected scope</span></h3>
+    <div class="sub" style="margin-bottom:12px">Risk indicators across the selected scope — what's exposed or going badly.</div>
+    <div class="kpis" id="kris" style="margin-bottom:0"></div>
+  </div>
+
   <div class="grid g4" style="margin-top:16px" id="kcis"></div>
 
   <div class="grid g2" style="margin-top:16px">
@@ -65,6 +71,7 @@
       <table><thead><tr>
         <th>Customer</th><th>Level</th><th>Proposal</th><th>Refining</th><th>Finalized</th><th>Final</th><th>Completion</th>
         <th>Trend (6m)</th><th>Allocated h/mo</th><th>Spent (range)</th><th>Efficiency</th>
+        <th>Incidents</th><th>Vulns</th><th>Dwell (h)</th>
       </tr></thead><tbody id="custs"></tbody></table>
     </div>
   </div>
@@ -141,6 +148,17 @@
     box.innerHTML = tiles.map(([l, v, c, ic], i) =>
       `<div class="kpi ${c} reveal" style="animation-delay:${i * 35}ms"><div class="icon">${App.icon(ic, 18)}</div><div class="num" data-v="${v}">0</div><div class="lbl">${l}</div></div>`).join('');
     box.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, el.dataset.v.includes('%') ? '%' : ''));
+
+    // Risk (KRI) tier — a distinct grouping fed by App.kri over the selected scope
+    const kr = App.kri(tenants, days);
+    const kris = [
+      ['Incidents', kr.incidents, 'danger', 'alert'],
+      ['Vulnerabilities', kr.vulns, 'danger', 'shield'],
+      ['Avg dwell (h)', kr.avgDwell, 'warn', 'clock'],
+    ];
+    document.getElementById('kris').innerHTML = kris.map(([l, v, c, ic], i) =>
+      `<div class="kpi ${c} reveal" style="animation-delay:${i * 35}ms"><div class="icon">${App.icon(ic, 18)}</div><div class="num" data-v="${v}">0</div><div class="lbl">${l}</div></div>`).join('');
+    document.querySelectorAll('#kris .num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, ''));
 
     // KCIs — program health indicators
     const alloc = tenants.reduce((s, t) => s + App.slaMonthlyHours(t.id).total, 0);
@@ -242,6 +260,7 @@
         <td>${comp}%</td><td>${spark}</td>
         <td>${allocH} h</td><td>${sr} h</td>
         <td>${eff <= 100 ? `<span class="ok" style="color:var(--success)">${eff}%</span>` : `<span style="color:var(--danger)">${eff}%</span>`}</td>
+        <td>${kk.incidents}</td><td>${kk.vulns}</td><td>${kk.avgDwell}</td>
       </tr>`;
     }).join('');
 

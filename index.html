@@ -20,6 +20,12 @@
 
   <div class="kpis" id="kpis"></div>
 
+  <div class="card reveal" style="margin-top:16px" data-kri>
+    <h3>Risk <span class="count">KRI · selected scope</span></h3>
+    <div class="sub" style="margin-bottom:12px">Risk indicators across the selected scope — what's exposed or going badly.</div>
+    <div class="kpis" id="kris" style="margin-bottom:0"></div>
+  </div>
+
   <div class="card reveal" style="margin-top:16px">
     <h3>Threat hunting process <span class="count">TaHiTI</span></h3>
     <div class="sub" style="margin-bottom:14px">Where each hunt is right now — what we started, what we are doing, what we completed.</div>
@@ -112,6 +118,24 @@
       box.appendChild(d);
     });
     box.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, el.dataset.v.includes('%') ? '%' : ''));
+
+    // Risk (KRI) tier — a distinct grouping fed by App.kri over the selected scope
+    const kr = App.kri(tenants, days);
+    const kris = [
+      ['Incidents', kr.incidents, 'danger', 'alert'],
+      ['Vulnerabilities', kr.vulns, 'danger', 'shield'],
+      ['Avg dwell (h)', kr.avgDwell, 'warn', 'clock'],
+    ];
+    const rbox = document.getElementById('kris');
+    rbox.innerHTML = '';
+    kris.forEach(([lbl, val, cls, icon], i) => {
+      const d = document.createElement('div');
+      d.className = 'kpi ' + cls + ' reveal';
+      d.style.animationDelay = (i * 40) + 'ms';
+      d.innerHTML = `<div class="icon">${App.icon(icon, 18)}</div><div class="num" data-v="${val}">0</div><div class="lbl">${lbl}</div>`;
+      rbox.appendChild(d);
+    });
+    rbox.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, ''));
 
     // hunts per month (bar chart)
     const months = days > 365 ? lastMonths(12) : lastMonths(Math.max(1, Math.ceil(days / 30)));
