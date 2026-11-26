@@ -377,6 +377,49 @@
     return tenantId ? all.filter(h => h.tenant === tenantId) : all;
   }
 
+  // ---------- Portfolio (cross-customer) ----------
+  function nextHuntId() {
+    const year = new Date().getFullYear();
+    const n = get(LS.hunts, []).filter(h => String(h.id).startsWith('HUNT-' + year)).length + 1;
+    return 'HUNT-' + year + '-' + String(n).padStart(3, '0');
+  }
+  // Customers the current user can act on: all for global roles, assigned set for SDM/sales.
+  function accessibleTenants() {
+    const all = tenants();
+    if (GLOBAL_ROLES.includes(role())) return all;
+    const ids = assignments(user()) || [];
+    return all.filter(t => ids.includes(t.id));
+  }
+  // Group hunts by effective template id (h.templateId || h.id) — one concept, its per-customer members.
+  function groupPortfolio(hunts) {
+    const m = new Map();
+    for (const h of hunts) {
+      const k = h.templateId || h.id;
+      if (!m.has(k)) m.set(k, { key: k, subject: h.subject || h.id, members: [] });
+      m.get(k).members.push(h);
+    }
+    return [...m.values()];
+  }
+  // Clone an origin hunt to a customer: independent copy (own id/tenant/metrics) with templateId = origin id.
+  function cloneHunt(originId, customerId, due) {
+    const all = get(LS.hunts, []);
+    const o = all.find(x => x.id === originId);
+    if (!o) return null;
+    if (all.some(x => x.templateId === originId && x.tenant === customerId)) return null; // already cloned
+    const c = {
+      id: nextHuntId(), tenant: customerId, templateId: originId,
+      subject: o.subject, hypothesis: o.hypothesis,
+      l1: o.l1, l1id: o.l1id, l2: o.l2, l2id: o.l2id,
+      mitre: o.mitre, scope: o.scope, dataSource: o.dataSource,
+      technique: o.technique, ml: o.ml, logic: o.logic, comments: o.comments,
+      status: 'proposal', approved: true, proposedBy: user(),
+      due: due || o.due || '', scheduled: false, session: '',
+    };
+    saveHunt(c);
+    emit();
+    return c;
+  }
+
   // ---------- KPIs ----------
   // one range rule shared by KPIs + recent lists: undated hunts count only in long ranges
   function inRange(h, d) {
@@ -414,6 +457,18 @@
       recs: list.reduce((s, h) => s + (h.recs || 0), 0),
       vulns: list.reduce((s, h) => s + (h.vulns || 0), 0),
       attckTechniques: tactics.size,
+    };
+  }
+  // Risk (KRI) indicators across a set of customers: sum incidents/vulns, true mean of the runs' dwell.
+  function kri(tenants, days) {
+    const ids = new Set(tenants.map(t => t.id));
+    const d = days || rangeDays();
+    const list = get(LS.hunts, []).filter(h => ids.has(h.tenant) && inRange(h, d));
+    const dw = list.filter(h => h.dwell > 0);
+    return {
+      incidents: list.reduce((s, h) => s + (h.incidents || 0), 0),
+      vulns: list.reduce((s, h) => s + (h.vulns || 0), 0),
+      avgDwell: dw.length ? Math.round(dw.reduce((s, h) => s + h.dwell, 0) / dw.length) : 0,
     };
   }
 
@@ -998,7 +1053,8 @@
     rangeDays, setRange,
     loadMagma, seed, rowToHunt,
     hunts, saveHunt, setStatus, schedule, shuffle, backlog, nextSession, pendingApproval, isRunnable,
-    kpis, inRange, maturity, nav, onchange, chrome, countUp, esc,
+    nextHuntId, accessibleTenants, groupPortfolio, cloneHunt,
+    kpis, kri, inRange, maturity, nav, onchange, chrome, countUp, esc,
     spark, icon, assignments, runsPerMonth: RUNS_PER_MONTH,
     loadBrand,
     dataKeys: () => DATA_KEYS.slice(),
