@@ -1,6 +1,6 @@
 [project]
-name = "huntflow-web"
+name = "threat-hunting-magma-doker"
 version = "1.0.0"
-description = "HuntFlow threat-hunting app — self-contained Docker deployment (stdlib-only server + SQLite + Caddy)"
+description = "HuntFlow threat-hunting app — self-contained Docker deployment (stdlib-only server + SQLite)"
 requires-python = ">=3.10"
 dependencies = []

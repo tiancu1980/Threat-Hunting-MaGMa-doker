@@ -1,4 +1,4 @@
-# HuntFlow Web — self-contained Docker deployment
+# Threat-Hunting-MaGMa-doker — self-contained Docker deployment
 
 The HuntFlow threat-hunting app (a copy of `th-magma-public`) in one container:
 a stdlib-only Python server + a SQLite database (the single source of truth).
@@ -6,6 +6,9 @@ No host installation: `docker run` → open a browser. HuntFlow runs threat
 hunting across **many customers (tenants)**: a cross-customer portfolio
 backlog, the same hunt run separately per customer, and aggregated dashboards
 for the roles that own more than one.
+
+A step-by-step usage guide for every role (admin, manager, analyst, SDM, sales)
+— the topbar, the core loop, and how to run a hunt — is in [HOW-TO.md](HOW-TO.md).
 
 ## The multi-tenant portfolio
 
@@ -108,9 +111,9 @@ page, rebuild. The original folder is never modified.
 
 ## Known issues
 
-The current limitations of this deployment. The full security audit — the
-vulnerabilities found and since fixed (S1–S8) and the retest that proves them
-fixed — is in `QA-FINDINGS.md`; none of those are open.
+The current limitations of this deployment. A full security audit was run
+(vulnerabilities found and since fixed, S1–S8, and retested); that report is
+kept out of the public repo, and none of those findings are open.
 
 - **Plain HTTP only (by design).** The password travels as SHA-256 computed in
   the browser (Web Crypto in secure contexts, a built-in pure-JS fallback
