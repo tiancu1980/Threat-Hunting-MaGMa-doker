@@ -1,8 +1,47 @@
 # HuntFlow Web — self-contained Docker deployment
 
 The HuntFlow threat-hunting app (a copy of `th-magma-public`) in one container:
-a stdlib-only Python server + SQLite database (single source of truth). No
-host installation: `docker run` → open a browser.
+a stdlib-only Python server + a SQLite database (the single source of truth).
+No host installation: `docker run` → open a browser. HuntFlow runs threat
+hunting across **many customers (tenants)**: a cross-customer portfolio
+backlog, the same hunt run separately per customer, and aggregated dashboards
+for the roles that own more than one.
+
+## The multi-tenant portfolio
+
+HuntFlow is a service delivered to many customers. The app is multi-tenant from
+the start — every hunt, KPI and SLA is scoped to a tenant — and the dashboard
+roles (Manager, SDM, Analyst) already aggregate across the tenants they can
+access. The portfolio layer adds three things on top of that:
+
+- **Cross-customer portfolio backlog.** The backlog is no longer one customer
+  at a time. The default "All customers (aggregated)" view groups a single
+  hunt-concept across every accessible customer ("3 of 5 customers") and shows
+  which customers already have a run and which are not initiated yet. Pick one
+  customer to drop to its own backlog, as before.
+- **Initiate the same hunt for any customer.** From the portfolio (or New Hunt)
+  you start the same hunt for any customer you can access. Each customer gets
+  its own independent run — its own status, runs and metrics — while the "what
+  to hunt" (subject, hypothesis, ATT&CK mapping, technique, logic) is copied
+  from the origin.
+- **Per-customer KPI / KCI / KRI, plus a Risk (KRI) tier.** Metrics are computed
+  per customer (a customer's KPIs are exactly that customer's clones). The
+  dashboards also carry a distinct **Risk (KRI)** card — Incidents,
+  Vulnerabilities, Avg dwell — for the selected scope, and the Manager's
+  per-customer table shows those KRI numbers per customer.
+
+**How it works (no schema change).** A hunt initiated for a second customer is
+an ordinary hunt record that references the origin via a `templateId` field.
+`templateId` is free-form data inside the hunt's `data` blob, so it round-trips
+with no migration and no server change; a hunt with no `templateId` is its own
+one-customer template. That is why the existing seed hunts needed no backfill
+and the KPI engine was left untouched. Clones are independent after creation —
+editing one does not change its siblings.
+
+**Access.** Global roles (admin, manager, analyst) see every tenant; an SDM
+sees the customers it is assigned (`huntflow_sdm_assign`). The portfolio, the
+initiate picker and the New-Hunt customer picker all list only accessible
+customers, and the dashboards aggregate over that same set.
 
 ## Deploy
 
@@ -67,20 +106,48 @@ This folder is a snapshot. Re-copy the 12 `.html` files, `css/`, `js/` and
 `data/` from `../th-magma-public` into this folder, bump `js/app.js?v=` in every
 page, rebuild. The original folder is never modified.
 
-## Limitations
+## Known issues
 
-- **Plain HTTP only.** Login works from any origin: the password hash is
-  SHA-256 computed in the browser, via Web Crypto in secure contexts
-  (`localhost`, HTTPS) and via a built-in pure-JS SHA-256 fallback elsewhere.
-  The hash travels unencrypted, so treat this as a private/LAN app — don't
-  expose port 8080 to the internet.
-- Merges are per-record **rev-wins** (same semantics as the original sync): two
-  people saving the same hunt, the later save wins; if a pull superseded your
-  unsaved drawer edits you get a warning toast. No field-level merge.
-- Passwords: the browser sends `SHA-256(pw)` over the wire (client format
-  unchanged); at rest the DB stores per-user salted **PBKDF2-SHA256** — never a
-  bare hash.
-- Sessions: 30-day expiry checked in real time on every request; logout clears
-  the current browser's cookie only.
-- The app copy is one-way: changes made here do not flow back to
+The current limitations of this deployment. The full security audit — the
+vulnerabilities found and since fixed (S1–S8) and the retest that proves them
+fixed — is in `QA-FINDINGS.md`; none of those are open.
+
+- **Plain HTTP only (by design).** The password travels as SHA-256 computed in
+  the browser (Web Crypto in secure contexts, a built-in pure-JS fallback
+  elsewhere); at rest it is stored as per-user salted PBKDF2-SHA256. But the
+  hash and all app data travel unencrypted, so treat this as a **private/LAN**
+  app — do not expose port 8080 to the internet, and no `Secure` cookie is
+  possible over plain HTTP.
+- **Merges are per-record rev-wins** (same as the original sync): two people
+  saving the same hunt, the later save wins; a pull that supersedes your unsaved
+  edits raises a warning toast. No field-level merge.
+- **Sessions** expire after 30 days (checked in real time on every request);
+  logout clears the current browser's cookie only.
+- **The app copy is one-way:** changes here do not flow back to
   `th-magma-public`.
+- **Container runs as root.** Acceptable for a private single-user deployment;
+  running as a dedicated non-root user is a documented recommendation, not a
+  defect.
+- **Factory-reset edge (latent).** The real UI reset re-seeds hunts + tenant
+  only (no `huntflow_users`), so it always lands on a working admin/admin. A
+  *synthetic* reset payload that carries a `huntflow_users` list whose password
+  hash ends up NULL can leave that account locked out (login returns `nopass`);
+  no UI button produces this, and import uses `/api/save`, which preserves the
+  stored hash. Flagged as a hardening opportunity; no code change applied.
+
+## Roadmap (future developments)
+
+Not built yet.
+
+- **SIEM connection** — pull alerts/events in to seed hunts, and push finalized
+  hunts out, over a SIEM's API (Wazuh, Splunk, Sentinel, …).
+- **AI-driven threat hunting** — suggest hunts/hypotheses and draft hunt logic
+  from the data, using a connected model.
+- **Recurrent-task automation** — a scheduler to re-run hunts on a cadence (e.g.
+  weekly/monthly per SLA) without initiating them by hand each time.
+- **AI-model connections** — chat/analysis against ChatGPT, Claude, Gemini, or
+  any local model behind an OpenAI-compatible API (bring your own key).
+- **MCP deployment** — expose HuntFlow as an MCP server (and/or consume MCP
+  tools) so agents can drive hunts directly.
+- **Webhook** — inbound/outbound webhooks: notify on hunt status change, or
+  receive external triggers to start a hunt.
