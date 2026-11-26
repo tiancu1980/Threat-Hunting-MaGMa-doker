@@ -159,3 +159,21 @@ in `README.md` (the one user-facing doc); the fixed S1–S8 vulns stay in
 | # | Task | Status | Result |
 |---|------|--------|--------|
 | DOC1 | Rewrite `README.md`: multi-tenant portfolio (backlog, initiate-to-clone via `templateId`, per-customer KPI/KCI/KRI, Risk (KRI) tier, aggregated role dashboards) + **Known issues** + **Roadmap** (SIEM, AI-driven hunting, recurrent-task automation, AI-model connections, MCP deployment, webhook) | done | full rewrite; Deploy/Data/Upgrading/local-test preserved verbatim; limitations folded into Known issues; committed as ReaverVision, no Co-Authored-By, no remote → no push | |
+
+## Publish to GitHub (2026-11-26)
+
+User request: push the repo to a **private** GitHub repo + create "the version".
+The repo is **deploy-complete** — a fresh `docker build` + `docker run` from git
+alone reproduces the full app with all factory data. Every Dockerfile COPY input
+is tracked (`server.py`, 12 `.html`, `css/`, `js/` incl. `js/seed-hunts.js` which
+holds the 57 hunts, `data/`, `LICENSE`); the db is **runtime state** (on the
+`/data` volume, created at boot by `startup_seed()` admin+demo plus the client
+seed), **not** a build input, so it is correctly gitignored and not committed.
+Confirmed factory-only, no production data, no credentials: live db = 1 user
+(`admin`), 1 tenant (`DEMO`), 57 hunts; `config/` empty; `*.db`/`config/`/
+`CLAUDE.md`/`.claude/` all gitignored and absent from git.
+
+| # | Task | Status | Result |
+|---|------|--------|--------|
+| PUB1 | Push `main` (8614d2d + full history) to a private repo | done | added `origin` = `https://github.com/tiancu1980/huntflow-web.git` (HTTPS — no SSH key on this box; GCM cached credential, no browser prompt) → `git push -u origin main` = `* [new branch] main -> main`. Pre-push gate: tree clean, all deploy inputs tracked, no db/config/.env/CLAUDE in git. Repo created **private** via GitHub MCP (id 1473183775) |
+| PUB2 | Create + push the version tag | done | annotated **`v1.0.0`** on `8614d2d` (matches `pyproject.toml` `version = "1.0.0"`), tagger ReaverVision / 41986941+tiancu1980 noreply, no Co-Authored-By line → `* [new tag] v1.0.0 -> v1.0.0`. Verified on GitHub: `main` carries every file; `v1.0.0` points at `8614d2d` |
