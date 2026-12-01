@@ -69,15 +69,17 @@ mostly live in **Admin** (and the dashboards):
 You can also open any analyst/manager/sdm/sales page yourself (e.g. to
 inspect a dashboard or approve a hunt).
 
-## Manager — 6 pages
+## Manager — 7 pages
 
-Manager View · Backlog · Hunts · ATT&CK · References · Calculator. The
-manager is the team's **traffic controller**:
+Manager View · Backlog · Hunts · ATT&CK · References · Calculator ·
+Plugins. The manager is the team's **traffic controller**:
 
 1. **Manager View** — the KPI dashboard: hunt efficiency, SLA compliance,
    planned vs spent hours, all windowed by the topbar range. A **Risk (KRI)**
    card shows Incidents, Vulnerabilities and Avg dwell for the scope, and the
-   per-customer table shows each customer's KPI / KCI / KRI.
+   per-customer table shows each customer's KPI / KCI / KRI. The **PDF / XLSX /
+   JPEG** buttons (top right) export this view as a report — see the Reports &
+   exports section.
 2. **Approvals** — the *Approvals* card lists **unapproved proposal** hunts
    (analysts may move a hunt *new → proposal*; only that step is gated).
    Click **✓ Approve** per hunt, or **Approve all** — approving unlocks the
@@ -89,14 +91,18 @@ manager is the team's **traffic controller**:
    concurrency multiplier, monthly + ad-hoc hours); that becomes the
    customer's SLA.
 5. **ATT&CK / References** — the kill-chain map and the library.
+6. **Plugins** — the experimental **connectors** preview (MCP, REST API,
+   LLM, ML/Jupyter, SIEM): an on/off switch per connector plus non-secret
+   config (endpoint URL, provider/model, vendor). Configuration only for
+   now — nothing is executed and no secrets are stored.
 
 **Not for you:** the Admin pages, and the SDM/Sales views (not in your
 navigation).
 
-## Analyst — 5 pages
+## Analyst — 6 pages
 
-Backlog · Dashboard · Hunts · ATT&CK · New Hunt. The analyst is the **hands
-on the keyboard** — this is where hunts get run:
+Backlog · Dashboard · Hunts · ATT&CK · New Hunt · Plugins. The analyst is
+the **hands on the keyboard** — this is where hunts get run:
 
 1. **Backlog** — the cross-customer portfolio; click **Shuffle** and pick the
    offered hunt (never-run first, then oldest last run). Use the scope
@@ -115,43 +121,52 @@ on the keyboard** — this is where hunts get run:
    move it *new → proposal* freely — a **manager** then approves it.
 5. **Dashboard** — your personal view of the work (windowed by the range
    picker), with a **Risk (KRI)** card.
+6. **Plugins** — the same experimental connectors preview as the manager's
+   (see above).
 
 **Not for you:** Admin, Manager View, the SDM/Sales views, Calculator and
 References — they're not in your navigation (Calculator answers 403 if
 opened by URL).
 
-## SDM — 3 pages
+## SDM — 4 pages
 
-SDM View · ATT&CK · Calculator. The SDM owns **one customer's security
-posture**:
+SDM View · ATT&CK · Calculator · Plugins. The SDM owns **one customer's
+security posture**:
 
 1. **SDM View** — pick the customer in the topbar (you only see your
    **assigned customers**; the app auto-switches to your first one). The
    view opens on per-customer tiles — hunt coverage, maturity mix, run
    activity — plus **4 KCI** and a **Risk (KRI)** card. Hover any **ⓘ** for
-   what a number means.
+   what a number means. The **PDF / XLSX / JPEG** buttons (top right) export
+   this view as a report — see the Reports & exports section.
 2. **Scope selector** — narrow the tiles (e.g. by kill-chain area) before
    you report upward.
 3. **Calculator** — visualize the effort/packaging numbers for the customer
    (**visualize-only** — the save row is hidden; SLAs are saved by the
    manager).
 4. **ATT&CK** — the kill-chain map for the customer's hunts.
+5. **Plugins** — the same experimental connectors preview as the manager's
+   (see above).
 
 The manager sets your customer assignments in Admin → Users. You cannot open
 the Sales view (403), and analyst/manager pages aren't in your navigation.
 
-## Sales — 3 pages
+## Sales — 4 pages
 
-Sales View · ATT&CK · Calculator. Sales turns the hunt operation into a
-**story the customer can buy**:
+Sales View · ATT&CK · Calculator · Plugins. Sales turns the hunt operation
+into a **story the customer can buy**:
 
 1. **Sales View** — a **12-month illustrative forecast** (Monte Carlo —
    indicative, not a promise) with 8 tiles: where the hunt program stands and
    where it's heading. The **packaging controls** (scope, concurrency, …)
    re-cut the numbers on the fly; the months table breaks the forecast down.
+   The **PDF / XLSX / JPEG** buttons (top right) export it as a report — see
+   the Reports & exports section.
 2. **Calculator** — visualize effort/packaging for the customer
    (**visualize-only**, no save row).
 3. **ATT&CK** — the kill-chain map, scoped to your assigned customers.
+4. **Plugins** — the same experimental connectors preview as the manager's
+   (see above).
 
 Same assignment scoping as the SDM (topbar select = your customers only,
 auto-switch to the first). You cannot open the SDM view (403), and
@@ -167,6 +182,31 @@ analyst/manager pages aren't in your navigation.
   shows the state. Grey = the container is unreachable — click it to retry;
   your edits stay in this browser until it is back.
 - **Tips** — ⓘ bubbles on every tile, field and header.
+
+## Reports & exports (PDF · XLSX · JPEG)
+
+The **Manager**, **SDM** and **Sales** views each carry three export buttons
+(top right of the page). All three render the same report for the current
+scope and topbar range:
+
+| Button | What you get |
+|--------|--------------|
+| **PDF** | a print-ready layout in a new window — pick **Save as PDF** in the print dialog (light, presentation-style layout) |
+| **XLSX** | a styled workbook — a **Summary** sheet (title + the KPI table) plus one sheet per section |
+| **JPEG** | a dark-themed image of the same report, for pasting into chat or slides |
+
+Files are named `<customer>-hunting-<tier>-<timestamp>` — the customer is the
+selected scope's tenant (or `all-customers` / `prospect`), the tier is the
+customer's SLA level (or `program` / `na`). Report content:
+
+- **Manager** — the KPI tiles, KRI (risk), KCI (compliance), the per-customer
+  table, recent hunts.
+- **SDM** — the same KPI / KRI / KCI plus the customer's **SLA tier** and
+  "what the customer can expect" (when the customer has a tiered SLA), recent
+  hunts.
+- **Sales** — the packaging summary, the **12-month delivery forecast**, the
+  tier's "what the customer can expect", and sample hunts (customer =
+  `prospect`).
 
 ## The end-to-end flow (who does what, in order)
 

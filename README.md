@@ -46,6 +46,14 @@ sees the customers it is assigned (`huntflow_sdm_assign`). The portfolio, the
 initiate picker and the New-Hunt customer picker all list only accessible
 customers, and the dashboards aggregate over that same set.
 
+## Reports & exports
+
+The Manager, SDM and Sales views carry **PDF / XLSX / JPEG** buttons that turn
+the current scope into a shareable report: a print-ready PDF, a styled
+spreadsheet (a Summary sheet plus one sheet per section), or a dark-themed
+image. Per-role report content and file naming: [HOW-TO.md](HOW-TO.md),
+section **Reports & exports**.
+
 ## Deploy
 
 ```
@@ -105,9 +113,12 @@ serves the identical app on `0.0.0.0:8080` with the DB at `./huntflow.db`.
 
 ## If th-magma-public changes
 
-This folder is a snapshot. Re-copy the 12 `.html` files, `css/`, `js/` and
-`data/` from `../th-magma-public` into this folder, bump `js/app.js?v=` in every
-page, rebuild. The original folder is never modified.
+This folder started as a snapshot of `../th-magma-public` (12 `.html` pages,
+`css/`, `js/`, `data/`) and has since diverged: it adds the **Plugins** page
+and the **PDF / XLSX / JPEG** export buttons (Manager, SDM, Sales). Refreshing
+overwrites those additions — re-copy the base files from `../th-magma-public`,
+then re-apply the Plugins page and the export buttons, bump `js/app.js?v=` in
+every page, rebuild. The original folder is never modified.
 
 ## Known issues
 
