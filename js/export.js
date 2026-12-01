@@ -136,7 +136,7 @@ ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
     const W = 1240, M = 48, LH = 24;
     const sections = (r.sections || []).map(s => [s[0], s[1], s[2].slice(0, MAXROWS), s[2].length]);
     const kpis = (r.kpis || []).slice(0, 20);
-    const H = M * 2 + 70 + kpis * LH + sections.reduce((a, s) => a + 46 + s[2].length * LH, 0) + (r.note ? 40 : 0);
+    const H = M * 2 + 70 + kpis.length * LH + sections.reduce((a, s) => a + 46 + s[2].length * LH, 0) + (r.note ? 40 : 0);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
     const text = (s, x, y, font, color) => { c.font = font; c.fillStyle = color; c.fillText(s, x, y); };

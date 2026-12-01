@@ -8,7 +8,7 @@ CLAUDE.md
 CLAUDE.local.md
 .claude/
 # planning / QA / test artifacts stay local, never committed (user rule)
+# (hfpass.py is APP code — imported by server.py + modules/users.py — so it stays tracked)
 PLAN.md
 SECURITY-VERIFICATION-*.md
 test_*.py
-hfpass.py
