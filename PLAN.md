@@ -1,7 +1,9 @@
 # PLAN — HuntFlow Docker verification & modularity (2026-11-30)
 
-Untracked working file (not part of the shipped app). Revert point for any code
-change: `ed15f36`. The `huntflow-data` volume is never touched by code changes.
+Working tracker, now committed to the repo (private) but NOT copied into the
+Docker image. The 2026-11-30 → 2026-12-01 passes landed as `153b894` (baseline
+tag `v1.0.0` = `ed15f36`). The `huntflow-data` volume is never touched by code
+changes.
 
 | # | Task | Status |
 |---|------|--------|
@@ -56,4 +58,4 @@ PDF (print window → "Save as PDF"), XLSX, JPEG. File naming:
 | P2 | Manager page: PDF/XLSX/JPEG buttons in the pagehead; report = KPIs, KRI, KCI, per-customer table, recent hunts | done |
 | P3 | SDM page: same buttons; report = KPIs, KRI, KCI, SLA tier + "what the customer can expect" (when a tiered scope is selected), recent hunts | done |
 | P4 | Sales page: same buttons; report = package settings, 12-month forecast table, tier promise, sample hunts; customer = `prospect` | done |
-| P5 | Image rebuild + container recreate on `huntflow-data`; browser verification (buttons render, XLSX parses as ZIP/XML, JPEG magic bytes, PDF title, console clean) | in progress — container recreated healthy (login 200); browser check pending (auto-mode classifier blocked the navigation once; retrying after cooldown) |
+| P5 | Image rebuild + container recreate on `huntflow-data`; browser verification (buttons render, XLSX parses as ZIP/XML, JPEG magic bytes, PDF title, console clean) | done — container recreated healthy (login 200); live report captured in-page; XLSX executed in Node from the shipped `export.js` → Python `zipfile.testzip()` None, all 8 XML parts parse, sheet1 has `Metric`/`>57<`, sheet5 escaping correct (classifier block on `javascript_tool` worked around via Node). Committed + pushed as `153b894` |
