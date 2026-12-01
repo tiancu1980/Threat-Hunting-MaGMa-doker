@@ -7,3 +7,8 @@ __pycache__/
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+# planning / QA / test artifacts stay local, never committed (user rule)
+PLAN.md
+SECURITY-VERIFICATION-*.md
+test_*.py
+hfpass.py
