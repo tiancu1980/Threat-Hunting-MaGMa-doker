@@ -8,7 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
+<script src="js/calculator-data.js"></script>
 <script src="js/app.js?v=11"></script>
+<script src="js/export.js"></script>
 <style>
   .kci { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:var(--radius);
     padding:14px 16px; background:var(--surface); }
@@ -16,6 +18,11 @@
   .kci .n small { font-size:13px; color:var(--muted); font-weight:600; }
   .kci .t { font-size:12px; color:var(--muted); }
   .sparklbl { font-size:11px; color:var(--muted); margin-top:4px; }
+  .seclbl { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+  .expect { list-style:none; margin:0; }
+  .expect li { display:flex; gap:8px; font-size:13px; padding:5px 0; border-bottom:1px dashed color-mix(in srgb, var(--border) 55%, transparent); }
+  .expect li:last-child { border-bottom:none; }
+  .expect svg { color:var(--success); margin-top:3px; flex-shrink:0; }
 </style>
 </head>
 <body>
@@ -25,6 +32,11 @@
     <select id="scope" class="select" title="One customer or all (aggregated)"></select>
     <span class="tip" data-tipkey="sScope" tabindex="0" aria-label="More information">i</span>
     <span class="sub" id="scope-note"></span>
+    <span style="display:flex;gap:6px">
+      <button class="btn sm ghost" data-exp="pdf" title="Print / save as PDF">PDF</button>
+      <button class="btn sm ghost" data-exp="xlsx" title="Export spreadsheet">XLSX</button>
+      <button class="btn sm ghost" data-exp="jpeg" title="Export image">JPEG</button>
+    </span>
   </div>
 
   <div class="kpis" id="kpis"></div>
@@ -33,6 +45,14 @@
     <h3>Risk <span class="count">KRI · selected scope</span></h3>
     <div class="sub" style="margin-bottom:12px">Risk indicators across the selected scope — what's exposed or going badly.</div>
     <div class="kpis" id="kris" style="margin-bottom:0"></div>
+  </div>
+
+  <div class="card reveal" style="margin-top:16px" id="tiercard" hidden>
+    <h3>SLA tier <span class="tip" data-tipkey="cTier" tabindex="0" aria-label="More information">i</span> <span class="count" id="tier-name"></span></h3>
+    <div class="sub" style="margin:8px 0" id="tier-types"></div>
+    <div style="font-size:13px" id="tier-desc"></div>
+    <div class="seclbl" style="margin-top:14px">What the customer can expect</div>
+    <ul class="expect" id="tier-expect"></ul>
   </div>
 
   <div class="grid g4" style="margin-top:16px" id="kcis"></div>
@@ -71,8 +91,9 @@
 <script>
 (function () {
   if (!App.user()) { location.replace('login.html'); return; }
-  const E = App.esc;
+  const E = App.esc, C = window.CALC;
   const MONTHS = n => { const out = [], now = new Date(); for (let i = n - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); out.push(d.toISOString().slice(0, 7)); } return out; };
+  let report;
 
   function render() {
     const body = document.querySelector('.page');
@@ -103,6 +124,14 @@
     const tacts = new Set(); list.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(x => tacts.add(x)));
     k.attckTechniques = tacts.size;
     const s = scope === 'all' ? null : App.sla(scope);
+    const tc = document.getElementById('tiercard');
+    if (s && C.tiers[s.level]) {
+      tc.hidden = false;
+      document.getElementById('tier-name').textContent = C.tiers[s.level].name;
+      document.getElementById('tier-types').textContent = 'Hunting types: ' + C.tiers[s.level].types + ' · ' + s.recurrence + ' ×' + s.concurrent + ' concurrent · ' + s.hours + ' h/mo';
+      document.getElementById('tier-desc').textContent = C.tiers[s.level].desc + (s.level === 'T1' ? ' This tier includes no written reports.' : '');
+      document.getElementById('tier-expect').innerHTML = C.tiers[s.level].expect.map(x => `<li>${App.icon('check', 14)}<span>${E(x)}</span></li>`).join('');
+    } else tc.hidden = true;
     const alloc = tenants.reduce((x, y) => x + App.slaMonthlyHours(y.id).total, 0);
     const planned = tenants.reduce((x, y) => { const sl = App.sla(y.id); return x + App.runsPerMonth[sl.recurrence] * sl.concurrent; }, 0);
     document.getElementById('scope-note').textContent =
@@ -218,10 +247,27 @@
         <td class="mono">${E(h.date) || '—'}</td><td>${h.time || 0}</td><td>${h.incidents || 0}</td>
       </tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">No hunts yet.</td></tr>';
     document.querySelectorAll('#recent tr[data-id]').forEach(tr => tr.onclick = () => location.href = 'hunts.html#' + tr.dataset.id);
+
+    report = {
+      customer: scope === 'all' ? 'All customers' : tenants[0].name,
+      tier: s ? s.level : 'program',
+      kpis: tiles.map(t => [t[0], t[1]]),
+      sections: [
+        ['KRI — risk', ['Indicator', 'Value'], [['Incidents', kr.incidents], ['Vulnerabilities', kr.vulns], ['Avg dwell (h)', kr.avgDwell]]],
+        ['KCI — compliance', ['Indicator', 'Value'], [['SLA compliance (range)', slaPct + '%'], ['Efficiency (range)', effPct + '%'], ['Completion rate', k.completionRate + '%'], ['Backlog depth', tenants.reduce((x, y) => x + App.backlog(y.id).length, 0)]]],
+        ...(s && C.tiers[s.level] ? [
+          ['SLA tier', ['Tier', 'Name', 'Hunting types', 'Recurrence', 'Concurrent', 'h/mo'], [[s.level, C.tiers[s.level].name, C.tiers[s.level].types, s.recurrence, s.concurrent, s.hours]]],
+          ['What the customer can expect', ['Item'], C.tiers[s.level].expect.map(x => [x])],
+        ] : []),
+        ['Recent hunts', ['ID', 'Subject', 'L1 → L2', 'Status', 'Date', 'Hrs', 'Incidents'], recent.map(h => [h.id, h.subject, h.l1 + ' → ' + h.l2id, h.status, h.date || '—', h.time || 0, h.incidents || 0])],
+      ],
+      note: 'HuntFlow · SDM view · last ' + rangeLabel,
+    };
   }
   App.seed().then(() => {
     App.chrome(); render(); App.onchange(render);
     document.getElementById('scope').onchange = e => { localStorage.setItem('huntflow_scope', e.target.value); render(); };
+    document.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => report && Export.run(b.dataset.exp, report));
   });
 })();
 </script>

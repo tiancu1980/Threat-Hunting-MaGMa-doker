@@ -15,7 +15,7 @@
   const DATA_KEYS = [
     'huntflow_tenants', 'huntflow_hunts', 'huntflow_seed', 'huntflow_users',
     'huntflow_sdm_assign', 'huntflow_presence', 'huntflow_sla', 'huntflow_refs',
-    'huntflow_migrated2', 'huntflow_migrated3',
+    'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
@@ -629,6 +629,7 @@
     ['new-hunt.html', 'New Hunt'],
     ['references.html', 'References'],
     ['calculator.html', 'Calculator'],
+    ['plugins.html', 'Plugins'],
     ['admin.html', 'Admin'],
   ];
   // Admin / Manager / Analyst are GLOBAL (all customers); SDM and Sales are per-customer (huntflow_sdm_assign)
@@ -636,10 +637,10 @@
   const NAV = {
     admin: ALL_PAGES,
     // each role lands on its own dashboard
-    manager: ['manager.html', 'backlog.html', 'hunts.html', 'attack.html', 'references.html', 'calculator.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
+    manager: ['manager.html', 'backlog.html', 'hunts.html', 'attack.html', 'references.html', 'calculator.html', 'plugins.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
     analyst: ALL_PAGES.filter(p => !['admin.html', 'references.html', 'calculator.html', 'manager.html', 'sdm.html', 'sales.html'].includes(p[0])),
-    sdm: ['sdm.html', 'attack.html', 'calculator.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
-    sales: ['sales.html', 'attack.html', 'calculator.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
+    sdm: ['sdm.html', 'attack.html', 'calculator.html', 'plugins.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
+    sales: ['sales.html', 'attack.html', 'calculator.html', 'plugins.html'].map(p => ALL_PAGES.find(x => x[0] === p)),
   };
   function nav(r) { return NAV[r] || NAV.analyst; }
 
@@ -996,6 +997,7 @@
     cTact2: 'What the program covers across the ATT&CK kill chain: each bar = how many hunts in the library touch that tactic, relative to the most-covered one. Shows the customer no phase of an attack is left unexamined.',
     cSamples: 'Recently finished hunts from our own library (no customer data) — a taste of what the engagement looks like. Typical dwell = how long that threat had been present when found; Incidents found = what it caught.',
     cTier: 'The promise of the selected tier: which hunting types it includes and what the customer gets. It updates when you change the tier in the packaging controls above.',
+    pExp: 'Experimental preview: these connectors are not live yet. Toggling one on stores its non-secret configuration (endpoint URL, provider / model choice) — API keys are entered at runtime and are never stored. Live execution ships in a later release.',
   };
   function tip(k) { return '<span class="tip" data-tipkey="' + k + '" tabindex="0" aria-label="More information">i</span>'; }
   // floating bubble (body-level, so overflow-hidden tiles can’t clip it); flips below when there is no room above
@@ -1057,6 +1059,7 @@
     kpis, kri, inRange, maturity, nav, onchange, chrome, countUp, esc,
     spark, icon, assignments, runsPerMonth: RUNS_PER_MONTH,
     loadBrand,
+    put: (k, v) => set(k, v),      // write a data key to the local cache (auto-pushed to the server)
     dataKeys: () => DATA_KEYS.slice(),
     wipe: () => Object.keys(localStorage).filter(k => k.startsWith('huntflow_')).forEach(k => localStorage.removeItem(k)),
     hydrate,

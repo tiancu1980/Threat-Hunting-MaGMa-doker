@@ -13,11 +13,42 @@ window.CALC = {
   },
   // concurrent hunts → multiplier (<=5 ×1, <=10 ×2, <=15 ×3, <=20 ×4, <=25 ×5)
   multipliers: [[5, 1], [10, 2], [15, 3], [20, 4], [25, 5]],
+  // expect: what a customer should get per tier (shown on the Sales Pitch and the SDM SLA-tier card)
   tiers: {
-    T1: { name: 'Tier 1 — Initial, Unstructured', types: 'Unstructured, ad-hoc', desc: 'Runs on existing automated alerting (IDS/SIEM/AV). We deliver fully-managed hunting on top of your current setup: each finding is raised as an incident with the evidence attached — no new tooling required.' },
-    T2: { name: 'Tier 2 — Minimal, Structured', types: 'Structured (data-driven), ad-hoc', desc: 'Routine collection of several data types; intel-driven detection. The first level where structured, hypothesis-based hunting occurs.' },
-    T3: { name: 'Tier 3 — Procedural, Structured', types: 'Data-driven, intelligence-driven, hybrid, ad-hoc', desc: 'Hunt procedures applied on a regular schedule over a large amount of collected data. The most common level among mature hunting programs.' },
-    T4: { name: 'Tier 4 — Innovative, Structured', types: 'Data-driven, intelligence-driven, entity-driven, hybrid, ad-hoc', desc: 'The team creates and publishes its own procedures and applies advanced analytics (linked data, visualization, ML). Highly effective, with scalability limits as processes grow.' },
-    T5: { name: 'Tier 5 — Leading, Structured', types: 'Data-driven, intelligence-driven, entity-driven, TTP-driven, hybrid, ad-hoc', desc: 'Tier 4 plus a high level of automation: a continuous stream of new hunting processes and constant improvement of the detection program.' },
+    T1: { name: 'Tier 1 — Initial, Unstructured', types: 'Unstructured, ad-hoc', desc: 'Runs on existing automated alerting (IDS/SIEM/AV). We deliver fully-managed hunting on top of your current setup: each finding is raised as an incident with the evidence attached — no new tooling required.',
+      expect: [
+        'Hunts run on your existing automated alerting (IDS / SIEM / AV) — no new tooling to install',
+        'Every finding is raised as an incident with the evidence attached',
+        'Trigger-driven: you call a hunt, we run it',
+        'Verbal handover — this tier includes no written reports',
+      ] },
+    T2: { name: 'Tier 2 — Minimal, Structured', types: 'Structured (data-driven), ad-hoc', desc: 'Routine collection of several data types; intel-driven detection. The first level where structured, hypothesis-based hunting occurs.',
+      expect: [
+        'Routine collection of several data types (endpoint + network) and intel-driven detection',
+        'Structured, hypothesis-based hunting — the first level of real hunt engineering',
+        'Written hunt reports per engagement',
+        'Monthly KPI review: completion, dwell time, incidents found',
+      ] },
+    T3: { name: 'Tier 3 — Procedural, Structured', types: 'Data-driven, intelligence-driven, hybrid, ad-hoc', desc: 'Hunt procedures applied on a regular schedule over a large amount of collected data. The most common level among mature hunting programs.',
+      expect: [
+        'Hunt procedures on a regular schedule over a large amount of collected data',
+        'Data-driven, intelligence-driven, hybrid and ad-hoc hunting',
+        'Use cases created / improved from hunt findings — lasting detection assets',
+        'Written reports plus a quarterly program review',
+      ] },
+    T4: { name: 'Tier 4 — Innovative, Structured', types: 'Data-driven, intelligence-driven, entity-driven, hybrid, ad-hoc', desc: 'The team creates and publishes its own procedures and applies advanced analytics (linked data, visualization, ML). Highly effective, with scalability limits as processes grow.',
+      expect: [
+        'The team creates and publishes its own hunt procedures (entity-driven)',
+        'Advanced analytics on your data: linked data, visualization, ML',
+        'All Tier 3 delivery, plus proactive, innovation-led hunting',
+        'Scale note: highly effective, with process limits as the program grows',
+      ] },
+    T5: { name: 'Tier 5 — Leading, Structured', types: 'Data-driven, intelligence-driven, entity-driven, TTP-driven, hybrid, ad-hoc', desc: 'Tier 4 plus a high level of automation: a continuous stream of new hunting processes and constant improvement of the detection program.',
+      expect: [
+        'Everything in Tier 4, plus a high level of automation',
+        'A continuous stream of new hunting processes',
+        'TTP-driven hunts tied to your threat landscape',
+        'Constant, measured improvement of the detection program',
+      ] },
   },
 };

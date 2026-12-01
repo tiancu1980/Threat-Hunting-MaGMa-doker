@@ -9,6 +9,9 @@
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
 <script src="js/app.js?v=11"></script>
+<style>
+  .seclbl { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+</style>
 </head>
 <body>
 <main class="wrap page">
@@ -18,7 +21,10 @@
     <span class="sub" id="scope-note"></span>
   </div>
 
+  <div class="seclbl">Portfolio · all statuses</div>
   <div class="kpis" id="kpis"></div>
+  <div class="seclbl">Activity · selected range</div>
+  <div class="kpis" id="kpi-act" style="margin-bottom:24px"></div>
 
   <div class="card reveal" style="margin-top:16px" data-kri>
     <h3>Risk <span class="count">KRI · selected scope</span></h3>
@@ -93,31 +99,37 @@
     const tacts = new Set(); list.forEach(h => (App.L1_TO_TACTIC[h.l1] || []).forEach(x => tacts.add(x)));
     k.attckTechniques = tacts.size;
 
+    // two labeled groups: the current pipeline (never range-filtered) and range-driven activity
     const tiles = [
-      ['Hunts', k.total, 'accent', 'layers'],
-      ['Finalized', k.finalized, 'ok', 'check'],
-      ['Final (3+ runs)', k.mature, 'ok', 'star'],
-      ['Refining', k.refining, 'warn', 'pencil'],
-      ['Proposal', k.proposal, '', 'plus'],
-      ['Completion', k.completionRate + '%', 'accent', 'target'],
-      ['Hours spent', k.timeSpent, 'violet', 'timer'],
-      ['Avg dwell (h)', k.avgDwell, 'warn', 'clock'],
-      ['Incidents', k.incidents, 'danger', 'alert'],
-      ['Use cases upd.', k.useCases, 'ok', 'refresh'],
-      ['Security recs', k.recs, 'violet', 'shield'],
-      ['Vulnerabilities', k.vulns, 'danger', 'alert'],
-      ['ATT&CK tactics', k.attckTechniques, 'accent', 'grid'],
+      ['Hunts', k.total, 'accent', 'layers', 'sHunts'],
+      ['Finalized', k.finalized, 'ok', 'check', 'sFinalized'],
+      ['Final (3+ runs)', k.mature, 'ok', 'star', 'sMature'],
+      ['Refining', k.refining, 'warn', 'pencil', 'sRefining'],
+      ['Proposal', k.proposal, '', 'plus', 'sProposal'],
+      ['Completion', k.completionRate + '%', 'accent', 'target', 'sCompletion'],
     ];
-    const box = document.getElementById('kpis');
-    box.innerHTML = '';
-    tiles.forEach(([lbl, val, cls, icon], i) => {
-      const d = document.createElement('div');
-      d.className = 'kpi ' + cls + ' reveal';
-      d.style.animationDelay = (i * 40) + 'ms';
-      d.innerHTML = `<div class="icon">${App.icon(icon, 18)}</div><div class="num" data-v="${val}">0</div><div class="lbl">${lbl}</div>`;
-      box.appendChild(d);
-    });
-    box.querySelectorAll('.num').forEach(el => App.countUp(el, parseFloat(el.dataset.v) || 0, el.dataset.v.includes('%') ? '%' : ''));
+    const tilesAct = [
+      ['Hours spent', k.timeSpent, 'violet', 'timer', 'sHours'],
+      ['Avg dwell (h)', k.avgDwell, 'warn', 'clock', 'sDwell'],
+      ['Incidents', k.incidents, 'danger', 'alert', 'sIncidents'],
+      ['Use cases upd.', k.useCases, 'ok', 'refresh', 'sUseCases'],
+      ['Security recs', k.recs, 'violet', 'shield', 'sRecs'],
+      ['Vulnerabilities', k.vulns, 'danger', 'shield', 'sVulns'],
+      ['ATT&CK tactics', k.attckTechniques + '/14', 'accent', 'grid', 'sAttck'],
+    ];
+    const kpisBox = (el, list) => {
+      el.innerHTML = '';
+      list.forEach(([lbl, val, cls, icon, tk], i) => {
+        const d = document.createElement('div');
+        d.className = 'kpi ' + cls + ' reveal';
+        d.style.animationDelay = (i * 40) + 'ms';
+        d.innerHTML = `<div class="icon">${App.icon(icon, 18)}</div><div class="num" data-v="${val}">0</div><div class="lbl">${lbl}${App.tip(tk)}</div>`;
+        el.appendChild(d);
+      });
+      el.querySelectorAll('.num').forEach(n => App.countUp(n, parseFloat(n.dataset.v) || 0, n.dataset.v.includes('%') ? '%' : ''));
+    };
+    kpisBox(document.getElementById('kpis'), tiles);
+    kpisBox(document.getElementById('kpi-act'), tilesAct);
 
     // Risk (KRI) tier — a distinct grouping fed by App.kri over the selected scope
     const kr = App.kri(tenants, days);

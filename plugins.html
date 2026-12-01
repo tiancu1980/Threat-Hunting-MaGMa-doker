@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugins · HuntFlow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=6">
+<script src="js/data-embed.js"></script>
+<script src="js/app.js?v=11"></script>
+<style>
+  .phead { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+  .phead .icon { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+    color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); flex-shrink:0; }
+  .phead .grow { flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+  .phead b { font-size:15px; }
+  .switch { position:relative; width:40px; height:22px; flex-shrink:0; cursor:pointer; }
+  .switch input { position:absolute; opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; border-radius:999px; background:var(--surface2); border:1px solid var(--border); transition:all .15s; }
+  .switch span::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--muted); transition:all .15s; }
+  .switch input:checked + span { background:color-mix(in srgb, var(--success) 25%, transparent); border-color:var(--success); }
+  .switch input:checked + span::after { left:20px; background:var(--success); }
+  .pstatus { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); margin-top:14px; }
+  .pstatus svg { flex-shrink:0; }
+  .card.off { opacity:.55; }
+</style>
+</head>
+<body>
+<main class="wrap page">
+  <div class="pagehead">
+    <h1>Plugins</h1>
+    <span class="tip" data-tipkey="pExp" tabindex="0" aria-label="More information">i</span>
+    <span class="sub">experimental integrations &amp; future modules — preview</span>
+  </div>
+
+  <div class="card reveal">
+    <h3>Connectors <span class="count">experimental · configuration only for now</span></h3>
+    <div class="sub">
+      Enable the connectors you want and point them at your own endpoints — an AI platform (Anthropic, Google, OpenAI or any OpenAI-compatible),
+      your SIEM to run a hunt / a search, or an ML endpoint (e.g. a Jupyter notebook / hub) to run data-science hunts.
+      API keys are entered at runtime and <b>never stored</b>; only the non-secret configuration is saved. Live execution ships in a later release.
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:16px" id="cards"></div>
+</main>
+<script>
+(function () {
+  if (!App.user()) { location.replace('login.html'); return; }
+  const E = App.esc;
+  const PLUGINS = [
+    { id: 'mcp', icon: 'radio', name: 'MCP Connector',
+      desc: 'Expose HuntFlow — hunts, backlog and references — to any MCP client (Claude, OpenWebUI, …) through a local endpoint.',
+      fields: [['endpoint', 'Endpoint URL', 'text', 'http://your-host:8080/mcp']] },
+    { id: 'api', icon: 'zap', name: 'REST API',
+      desc: 'HuntFlow data as plain API endpoints — integrate hunts, KPIs and the backlog into your own tooling.',
+      fields: [['endpoint', 'API base URL', 'text', 'http://your-host:8080/api']] },
+    { id: 'llm', icon: 'compass', name: 'LLM Connector',
+      desc: 'Connect an AI platform — Anthropic, Google, OpenAI or any OpenAI-compatible endpoint — to draft hunts and analyze results.',
+      fields: [['provider', 'Platform', 'select', [['anthropic', 'Anthropic'], ['google', 'Google'], ['openai', 'OpenAI'], ['compatible', 'OpenAI-compatible']]],
+               ['endpoint', 'Base URL', 'text', 'https://api.anthropic.com'],
+               ['model', 'Model', 'text', 'claude-sonnet-4-5']] },
+    { id: 'ml', icon: 'signal', name: 'ML Connector (Jupyter)',
+      desc: 'Point hunts at your ML endpoint — e.g. a Jupyter notebook / hub — to run data-science driven hunts on your data.',
+      fields: [['endpoint', 'Notebook / hub URL', 'text', 'https://jupyter.example.com/hub'],
+               ['model', 'Notebook / model', 'text', 'hunt-analysis.ipynb']] },
+    { id: 'siem', icon: 'database', name: 'SIEM Connector',
+      desc: 'Connect your favourite SIEM to run a hunt — or just a search — directly against live data.',
+      fields: [['vendor', 'SIEM', 'select', [['splunk', 'Splunk'], ['wazuh', 'Wazuh'], ['elastic', 'Elastic'], ['sentinel', 'Microsoft Sentinel'], ['other', 'Other']]],
+               ['endpoint', 'SIEM URL', 'text', 'https://siem.example.com']] },
+  ];
+
+  function render() {
+    const st = JSON.parse(localStorage.getItem('huntflow_plugins') || '{}');
+    document.getElementById('cards').innerHTML = PLUGINS.map((p, i) => {
+      const c = st[p.id] || {};
+      const on = !!c.on;
+      const fields = p.fields.map(f => {
+        const [key, label, kind, opts] = f;
+        const v = c[key] || '';
+        const name = 'f-' + p.id + '-' + key;
+        const input = kind === 'select'
+          ? `<select class="select f" id="${name}">` + opts.map(([val, lab]) => `<option value="${val}" ${v === val ? 'selected' : ''}>${lab}</option>`).join('') + '</select>'
+          : `<input type="text" class="f" id="${name}" value="${E(v)}" placeholder="${E(opts || '')}">`;
+        return `<div class="field"><label>${label}</label>${input}</div>`;
+      }).join('');
+      const filled = p.fields.every(f => c[f[0]]);
+      const status = !on
+        ? `<div class="pstatus">${App.icon('minus', 13)} off</div>`
+        : filled
+          ? `<div class="pstatus" style="color:var(--success)">${App.icon('check', 13)} enabled &amp; configured</div>`
+          : `<div class="pstatus" style="color:var(--warn)">${App.icon('alert', 13)} on — add the configuration to make it ready</div>`;
+      return `<div class="card reveal ${on ? '' : 'off'}" style="animation-delay:${i * 40}ms" data-id="${p.id}">
+        <div class="phead">
+          <div class="icon">${App.icon(p.icon, 20)}</div>
+          <div class="grow"><b>${p.name}</b><span class="pill experimental">experimental</span></div>
+          <label class="switch" title="${on ? 'Disable' : 'Enable'}"><input type="checkbox" data-id="${p.id}" ${on ? 'checked' : ''}><span></span></label>
+        </div>
+        <div class="sub" style="margin-bottom:12px">${p.desc}</div>
+        ${fields}
+        ${status}
+      </div>`;
+    }).join('');
+    document.querySelectorAll('#cards .switch input').forEach(cb => cb.onchange = () => {
+      const id = cb.dataset.id;
+      const all = JSON.parse(localStorage.getItem('huntflow_plugins') || '{}');
+      const cur = all[id] || {};
+      all[id] = Object.assign({}, cur, { on: cb.checked });
+      App.put('huntflow_plugins', all);
+      render();
+    });
+    document.querySelectorAll('#cards input[type=text].f').forEach(inp => inp.onchange = () => {
+      const id = inp.id.slice(2).split('-');
+      const all = JSON.parse(localStorage.getItem('huntflow_plugins') || '{}');
+      const cur = all[id[0]] || {};
+      cur[id[1]] = inp.value;
+      all[id[0]] = cur;
+      App.put('huntflow_plugins', all);
+      render();
+    });
+    document.querySelectorAll('#cards select.f').forEach(sel => sel.onchange = () => {
+      const id = sel.id.slice(2).split('-');
+      const all = JSON.parse(localStorage.getItem('huntflow_plugins') || '{}');
+      const cur = all[id[0]] || {};
+      cur[id[1]] = sel.value;
+      all[id[0]] = cur;
+      App.put('huntflow_plugins', all);
+      render();
+    });
+  }
+
+  App.seed().then(() => { App.chrome(); render(); });
+})();
+</script>
+</body>
+</html>

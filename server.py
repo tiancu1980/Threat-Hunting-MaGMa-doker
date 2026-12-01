@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""HuntFlow server — stdlib only (http.server + sqlite3 + hashlib).
+"""HuntFlow server — stdlib only (http.server + sqlite3).
 
-Serves the static app at the origin root AND the /api/* routes on one port:
+Core + registered data modules (the modules/ package). The core owns the
+transport, auth (login/chkpass/logout), the session store, branding and the
+static file server; each data module owns one huntflow_* key end to end
+(table DDL + merge + snapshot). Wire protocol = the app's original snapshot
+shape, unchanged:
+    { "meta": {...}, "<huntflow key>": "<raw JSON string>" }
+
+Routes:
     POST /api/login      {name, passHash}   -> session cookie (hf_session)
     POST /api/chkpass    {name, passHash}   -> 200/401 (change-password drawer)
     GET  /api/logout                             -> kill session
-    GET  /api/bootstrap                         -> legacy snapshot shape
+    GET  /api/bootstrap                         -> full snapshot (authenticated)
+    GET  /api/brand                             -> org name + logo (public)
+    POST /api/brand                             -> set org name / logo (admin)
     POST /api/save     client snapshot         -> merge into the DB
     POST /api/reset    factory snapshot (admin only) -> wipe + adopt
 
-Wire protocol = the app's original snapshot shape:
-    { "meta": {...}, "<huntflow key>": "<raw JSON string>" }
-Merge rules ported from th-magma-public/sync/merge.py: hunts union by id,
-higher rev wins (tie: incoming); users/tenants upsert + GC of missing (admin
-is never GC'd); sla/refs map sync with per-key GC; sdm full sync; presence
-upsert; flags scalar. Passwords: the client sends sha256(pw); at rest the DB
-stores pbkdf2$iter$salt$digest (per-user salt) — never a bare hash.
+Passwords: the client sends sha256(pw); at rest the DB stores
+pbkdf2$iter$salt$digest (per-user salt, hfpass.py) — never a bare hash.
 
 In Docker: --bind 0.0.0.0 --port 8080, HF_DB=/data/huntflow.db (one container, plain HTTP).
 Local test:  python server.py   (0.0.0.0:8080, ./huntflow.db)
@@ -34,23 +38,22 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
+from hfpass import wrap_pw, verify_pw
+from modules import ALL as MODULES, FLAG_KEYS
+
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = None
 CONN = None                       # one connection, every request serialized below
 LOCK = threading.Lock()
 SESSION_TTL = 30 * 86400          # 30 days, checked in real time on every request
-PBKDF2_ITER = 200000
-# the 10 data keys the client syncs (everything else huntflow_* is per-browser)
-DATA_KEYS = [
-    'huntflow_tenants', 'huntflow_hunts', 'huntflow_seed', 'huntflow_users',
-    'huntflow_sdm_assign', 'huntflow_presence', 'huntflow_sla', 'huntflow_refs',
-    'huntflow_migrated2', 'huntflow_migrated3',
-]
+# The synced data keys: one per registered module + the free-form migration flags.
+MODULE_BY_KEY = {m['key']: m for m in MODULES}
+DATA_KEYS = [m['key'] for m in MODULES] + list(FLAG_KEYS)
 MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8', '.json': 'application/json',
     '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
-    '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8',
+    '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 }
 MAX_BODY = 5 * 1024 * 1024          # POST bodies larger than this are rejected (413)
 MAX_LOGO = 1500 * 1024              # base64 data-URI cap for the custom logo (~1.1 MiB)
@@ -58,47 +61,19 @@ RL_WINDOW, RL_LOCK_TTL = 300, 300   # login: 5-minute window, 5-minute lockout
 RL_MAX = 10                         # failed logins per IP in the window before lockout
 LOGIN_FAILS = {}                    # ip -> [timestamps] (in-memory, per host)
 LOGIN_LOCKS = {}                    # ip -> unlock timestamp
-_TOO_LARGE = object()               # _read_json sentinel: 413 already sent
+_RESPONDED = object()             # _read_json sentinel: a terminal response (413/408) already sent
 
 
 def now_iso():
     return time.strftime('%Y-%m-%dT%H:%M:%S')
 
 
-# ---------- passwords: PBKDF2-SHA256 over the client's sha256(pw), per-user salt ----------
-def wrap_pw(sha_hex, salt_hex=None):
-    salt_hex = salt_hex or secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac('sha256', bytes.fromhex(sha_hex), bytes.fromhex(salt_hex), PBKDF2_ITER)
-    return 'pbkdf2$%d$%s$%s' % (PBKDF2_ITER, salt_hex, dk.hex())
-
-
-def verify_pw(stored, sha_hex):
-    try:
-        _, it, salt, digest = stored.split('$')
-        dk = hashlib.pbkdf2_hmac('sha256', bytes.fromhex(sha_hex), bytes.fromhex(salt), int(it))
-        return secrets.compare_digest(dk.hex(), digest)
-    except (ValueError, TypeError):
-        return False
-
-
 # ---------- database ----------
+# Core tables (auth + meta); every module's table DDL is appended from modules/.
 DDL = """
-CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, role TEXT, tenant TEXT,
-                                 pass_hash TEXT, created TEXT);
-CREATE TABLE IF NOT EXISTS tenants(id TEXT PRIMARY KEY, name TEXT);
--- hunts: the columns worth querying are materialized; data = the full record
--- as JSON (lossless round-trip — no per-field mapping to drift out of sync)
-CREATE TABLE IF NOT EXISTS hunts(id TEXT PRIMARY KEY, tenant TEXT, subject TEXT,
-                                 status TEXT, rev INTEGER, last_edit_by TEXT,
-                                 last_edit_ts TEXT, data TEXT);
-CREATE TABLE IF NOT EXISTS sla(tenant_id TEXT PRIMARY KEY, data TEXT);
-CREATE TABLE IF NOT EXISTS sdm(user TEXT, tenant_id TEXT, PRIMARY KEY (user, tenant_id));
-CREATE TABLE IF NOT EXISTS refs(kind TEXT, name TEXT, descr TEXT,
-                                PRIMARY KEY (kind, name));
-CREATE TABLE IF NOT EXISTS presence(user TEXT PRIMARY KEY, last_seen TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
-"""
+""" + '\n'.join(m['ddl'] + ';' for m in MODULES)
 
 # Schema version. The DDL above (re)creates every table with IF NOT EXISTS, so a
 # rebuild never touches existing data. Bump SCHEMA_VERSION and add a guarded step
@@ -149,11 +124,13 @@ def startup_seed():
 
 
 def session_user(token):
-    """Real-time 30-day expiry: unknown or expired token -> None."""
+    """Real-time 30-day expiry; a deleted user's session dies with the user:
+    unknown, expired or orphaned token -> None."""
     if not token:
         return None
     row = CONN.execute('select user, created from sessions where token = ?', (token,)).fetchone()
-    if not row or time.time() - row['created'] > SESSION_TTL:
+    if not row or time.time() - row['created'] > SESSION_TTL or \
+            not CONN.execute('select 1 from users where name = ?', (row['user'],)).fetchone():
         CONN.execute('delete from sessions where token = ?', (token,))
         CONN.commit()
         return None
@@ -179,123 +156,11 @@ def brand_html():
 
 
 # ---------- merge: one client snapshot into the DB (always called under LOCK) ----------
-def merge_hunts(hs):
-    if not isinstance(hs, list):
-        return
-    for h in hs:
-        if not isinstance(h, dict) or not h.get('id'):
-            continue
-        stored = CONN.execute('select rev from hunts where id = ?', (h['id'],)).fetchone()
-        if stored and (h.get('rev') or 0) < (stored['rev'] or 0):
-            continue                       # stored strictly newer — keep
-        le = h.get('lastEdit') or {}
-        CONN.execute('insert into hunts values (?,?,?,?,?,?,?,?) on conflict(id) do update set '
-                     'tenant = excluded.tenant, subject = excluded.subject, status = excluded.status, '
-                     'rev = excluded.rev, last_edit_by = excluded.last_edit_by, '
-                     'last_edit_ts = excluded.last_edit_ts, data = excluded.data',
-                     (h['id'], h.get('tenant', ''), h.get('subject', ''), h.get('status', ''),
-                      h.get('rev') or 0, le.get('by', ''), le.get('ts', ''), json.dumps(h)))
-
-
-def merge_users(us):
-    if not isinstance(us, list) or not us:
-        return                             # empty list: no GC (an empty store must not wipe the DB)
-    seen = set()
-    for u in us:
-        if not isinstance(u, dict) or not u.get('name'):
-            continue
-        seen.add(u['name'])
-        row = CONN.execute('select role, tenant, pass_hash from users where name = ?', (u['name'],)).fetchone()
-        # a push without role/tenant keeps the stored value (no silent demotion)
-        role = u.get('role') or (row['role'] if row else 'analyst')
-        tenant = u.get('tenant') or (row['tenant'] if row else 'demo')
-        stored = row['pass_hash'] if row else None
-        incoming = u.get('passHash')
-        if incoming in (None, 'hf-set'):
-            pass_hash = stored             # never wipe or reset a stored hash
-        elif isinstance(incoming, str) and re.fullmatch(r'[0-9a-f]{64}', incoming):
-            salt = stored.split('$')[2] if stored and stored.startswith('pbkdf2$') else None
-            pass_hash = wrap_pw(incoming, salt)    # re-wrap with the user's stored salt
-        else:
-            pass_hash = stored             # junk value — keep stored
-        CONN.execute('insert into users values (?,?,?,?,?) on conflict(name) do update set '
-                     'role = excluded.role, tenant = excluded.tenant, '
-                     'pass_hash = coalesce(excluded.pass_hash, users.pass_hash)',
-                     (u['name'], role, tenant, pass_hash, now_iso()))
-    for n in [r['name'] for r in CONN.execute('select name from users')
-              if r['name'] not in seen and r['name'] != 'admin']:   # admin is never GC'd
-        CONN.execute('delete from users where name = ?', (n,))
-
-
-def merge_tenants(ts):
-    if not isinstance(ts, list) or not ts:
-        return                             # empty list: no GC
-    seen = set()
-    for t in ts:
-        if not isinstance(t, dict) or not t.get('id'):
-            continue
-        seen.add(t['id'])
-        CONN.execute('insert into tenants values (?,?) on conflict(id) do update set name = excluded.name',
-                     (t['id'], t.get('name', '')))
-    for i in [r['id'] for r in CONN.execute('select id from tenants') if r['id'] not in seen]:
-        CONN.execute('delete from tenants where id = ?', (i,))
-        CONN.execute('delete from sla where tenant_id = ?', (i,))
-        CONN.execute('delete from sdm where tenant_id = ?', (i,))
-
-
-def merge_sdm(m):
-    if not isinstance(m, dict):
-        return
-    CONN.execute('delete from sdm')        # full sync: the client sends the complete map
-    for user, ts in m.items():
-        if isinstance(ts, list):
-            for t in ts:
-                if isinstance(t, str) and t:
-                    CONN.execute('insert or ignore into sdm values (?,?)', (str(user), t))
-
-
-def merge_sla(m):
-    if not isinstance(m, dict) or not m:
-        return
-    seen = set()
-    for tid, s in m.items():
-        if not isinstance(s, dict):
-            continue
-        seen.add(str(tid))
-        CONN.execute('insert into sla values (?,?) on conflict(tenant_id) do update set data = excluded.data',
-                     (str(tid), json.dumps(s)))
-    for i in [r['tenant_id'] for r in CONN.execute('select tenant_id from sla') if r['tenant_id'] not in seen]:
-        CONN.execute('delete from sla where tenant_id = ?', (i,))
-
-
-def merge_refs(m):
-    if not isinstance(m, dict):
-        return
-    for kind, rows in m.items():
-        if not isinstance(rows, list):
-            continue
-        kept = set()
-        for r in rows:
-            if isinstance(r, dict) and r.get('name'):
-                kept.add(r['name'])
-                CONN.execute('insert into refs values (?,?,?) on conflict(kind, name) do update set descr = excluded.descr',
-                             (str(kind), r['name'], r.get('desc', '')))
-        for n in [r['name'] for r in CONN.execute('select name from refs where kind = ?', (str(kind),))
-                  if r['name'] not in kept]:
-            CONN.execute('delete from refs where kind = ? and name = ?', (str(kind), n))
-
-
-def merge_presence(m):
-    if not isinstance(m, dict):
-        return
-    for user, ts in m.items():
-        if not isinstance(ts, str):
-            continue
-        CONN.execute('insert into presence values (?,?) on conflict(user) do update set last_seen = excluded.last_seen',
-                     (str(user), ts))
-
-
 def merge_snapshot(data):
+    """Each key is normalized to a parsed value, then handed to its module
+    (modules/<name>.py merge). Free-form migration flags go straight to meta.
+    Identity keys (huntflow_users / huntflow_tenants) are stripped from
+    non-admin pushes by the caller, so a module never sees an unauthorized one."""
     for k in DATA_KEYS:
         v = data.get(k)
         if v is None:
@@ -306,25 +171,16 @@ def merge_snapshot(data):
             continue
         try:
             val = json.loads(v)
-        except ValueError:
-            continue                       # corrupt value — keep what is stored
-        if k == 'huntflow_hunts':
-            merge_hunts(val)
-        elif k == 'huntflow_users':
-            merge_users(val)
-        elif k == 'huntflow_tenants':
-            merge_tenants(val)
-        elif k == 'huntflow_sdm_assign':
-            merge_sdm(val)
-        elif k == 'huntflow_sla':
-            merge_sla(val)
-        elif k == 'huntflow_refs':
-            merge_refs(val)
-        elif k == 'huntflow_presence':
-            merge_presence(val)
-        else:                              # huntflow_seed / migrated2 / migrated3 flags
+        except (ValueError, RecursionError):
+            continue                       # corrupt / absurdly nested value — keep what is stored
+        mod = MODULE_BY_KEY.get(k)
+        if mod:
+            mod['merge'](CONN, val)
+        else:                              # free-form migration flags — meta is TEXT,
+            if isinstance(val, (dict, list)):   # so serialize objects (bools bind fine)
+                val = json.dumps(val)
             CONN.execute('insert or replace into meta values (?,?)', (k, val))
-    meta = data.get('meta') or {}
+    meta = data.get('meta') if isinstance(data.get('meta'), dict) else {}
     CONN.execute('insert or replace into meta values (?,?)', ('mergedTs', now_iso()))
     CONN.execute('insert or replace into meta values (?,?)',
                  ('lastUpdate', json.dumps({'by': meta.get('by'), 'ts': meta.get('ts'), 'fp': meta.get('fp')})))
@@ -332,41 +188,16 @@ def merge_snapshot(data):
 
 
 def snapshot():
-    """DB -> the legacy snapshot shape the client already consumes.
-    passHash comes back as the 'hf-set' marker (a password is stored) or null —
-    the real hash never leaves the DB; checkPass goes through /api/chkpass."""
+    """DB -> the legacy snapshot shape the client already consumes. One entry
+    per module that has data, plus the free-form meta flags. passHash markers
+    are the users module's business — the real hash never leaves the DB."""
     d = {'meta': {'mergedTs': meta_get('mergedTs') or '',
                   'sources': json.loads(meta_get('lastUpdate') or '[]')}}
-    users = [dict(r) for r in CONN.execute('select * from users order by name')]
-    if users:
-        d['huntflow_users'] = json.dumps(
-            [{'name': u['name'], 'role': u['role'], 'tenant': u['tenant'],
-              'passHash': 'hf-set' if u['pass_hash'] else None} for u in users])
-    tenants = [dict(r) for r in CONN.execute('select * from tenants order by id')]
-    if tenants:
-        d['huntflow_tenants'] = json.dumps([{'id': t['id'], 'name': t['name']} for t in tenants])
-    hunts = [dict(r) for r in CONN.execute('select data from hunts order by id')]
-    if hunts:
-        d['huntflow_hunts'] = json.dumps([json.loads(h['data']) for h in hunts])
-    sla = [dict(r) for r in CONN.execute('select * from sla order by tenant_id')]
-    if sla:
-        d['huntflow_sla'] = json.dumps({r['tenant_id']: json.loads(r['data']) for r in sla})
-    sdm = [dict(r) for r in CONN.execute('select * from sdm order by user, tenant_id')]
-    if sdm:
-        m = {}
-        for r in sdm:
-            m.setdefault(r['user'], []).append(r['tenant_id'])
-        d['huntflow_sdm_assign'] = json.dumps(m)
-    refs = [dict(r) for r in CONN.execute('select * from refs order by kind, name')]
-    if refs:
-        m = {}
-        for r in refs:
-            m.setdefault(r['kind'], []).append({'name': r['name'], 'desc': r['descr']})
-        d['huntflow_refs'] = json.dumps(m)
-    pres = [dict(r) for r in CONN.execute('select * from presence order by user')]
-    if pres:
-        d['huntflow_presence'] = json.dumps({r['user']: r['last_seen'] for r in pres})
-    for k in ('huntflow_seed', 'huntflow_migrated2', 'huntflow_migrated3'):
+    for m in MODULES:
+        ok, val = m['snap'](CONN)
+        if ok:
+            d[m['key']] = val
+    for k in FLAG_KEYS:
         if meta_get(k) is not None:
             d[k] = meta_get(k)
     return d
@@ -413,8 +244,8 @@ body {{ margin:0; min-height:100vh; background:var(--bg); color:var(--text); fon
 .deny p {{ margin:0 0 18px; color:var(--muted); font-size:14px; max-width:420px; }}
 .actions {{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }}
 .btn {{ display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:var(--radius);
-  border:1px solid var(--border); background:transparent; color:var(--text);
-  font:600 13px var(--font); text-decoration:none; cursor:pointer; }}
+  border:1px solid var(--border); background:transparent; color:var(--text); font:600 13px var(--font);
+  text-decoration:none; cursor:pointer; }}
 .btn.primary {{ background:var(--accent); border-color:var(--accent); color:#041018; }}
 </style>
 </head>
@@ -432,6 +263,8 @@ body {{ margin:0; min-height:100vh; background:var(--bg); color:var(--text); fon
 
 class Handler(BaseHTTPRequestHandler):
     server_version = 'HuntFlow/1.0'
+    timeout = 30                        # per-socket read timeout: a stalled body cannot pin a worker
+    body_deadline = 60                  # whole-body deadline: a drip (1 byte / ~29 s) cannot outlive it
 
     def _json(self, code, obj, extra=None):
         body = json.dumps(obj).encode()
@@ -475,11 +308,31 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if length > MAX_BODY:                       # body cap: never read more than this
             self._error(413, 'too large')
-            return _TOO_LARGE
+            return _RESPONDED
         try:
-            return json.loads(self.rfile.read(length) or b'{}')
-        except (ValueError, OSError):
-            return None
+            # Deadline checked on every byte: a drip (1 byte / ~29 s) keeps each
+            # blocking read alive, so a chunk loop would never see the deadline
+            # (peek() forces at most one raw read per pass). A drip is 408ed at
+            # ~60 s (+30 s max for the in-flight read), not pinned for days.
+            deadline = time.time() + self.body_deadline
+            chunks, remaining = [], length
+            while remaining:
+                if time.time() > deadline:
+                    self.close_connection = True
+                    self._error(408, 'read timeout')
+                    return _RESPONDED
+                buffered = self.rfile.peek()
+                if not buffered:
+                    break
+                n = min(len(buffered), remaining)
+                chunk = self.rfile.read(n)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= n
+            return json.loads(b''.join(chunks) or b'{}')
+        except (ValueError, OSError, RecursionError):
+            return None                  # bad / absurdly nested body -> {} -> normal 401/200 paths
 
     def _cookie(self, name):
         for part in (self.headers.get('Cookie') or '').split(';'):
@@ -576,9 +429,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = unquote(self.path.split('?', 1)[0])
         data = self._read_json()
-        if data is _TOO_LARGE:
+        if data is _RESPONDED:
             return
-        data = data or {}
+        if not isinstance(data, dict):       # arrays/strings/scalars are not snapshots — drop, don't crash
+            data = {}
         if path == '/api/login':
             code = self._login_limited(data)
             if code == 401:

@@ -1,9 +1,10 @@
 # HuntFlow — one container, one process: stdlib-only Python server + SQLite.
 FROM python:3.12-slim
 WORKDIR /app
-COPY server.py ./
+COPY server.py hfpass.py ./
+COPY modules/ ./modules/
 COPY index.html admin.html attack.html backlog.html calculator.html hunts.html \
-     login.html manager.html new-hunt.html references.html sales.html sdm.html ./
+     login.html manager.html new-hunt.html plugins.html references.html sales.html sdm.html ./
 COPY css/ ./css/
 COPY js/ ./js/
 COPY data/ ./data/
