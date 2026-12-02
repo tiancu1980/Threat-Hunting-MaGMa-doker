@@ -216,6 +216,6 @@ customer's SLA level (or `program` / `na`). Report content:
    and propose new ones (new → proposal).
 3. **Manager** approves the proposals, steers statuses, keeps the SLAs up to
    date, and saves calculator scenarios.
-4. **SDM** reads per-customer health and reports; **Sales** turns it into
-   the 12-month forecast. Everyone works on the same database — each change
+4. **SDM** reads per-customer health and reports;
+5. **Sales** turns it into the 12-month forecast. Everyone works on the same database — each change
    attributed to the person who made it.
