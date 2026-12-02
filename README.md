@@ -95,7 +95,7 @@ prune -a` and a Docker Desktop reinstall — each can drop it.
 Schema changes ride along automatically: on every start the server runs an
 idempotent, versioned migration (`PRAGMA user_version`), so new features that
 reshape the schema upgrade the existing DB in place — no manual step. How to add
-one: `CLAUDE.md` §Schema & migrations.
+one: §Schema & migrations.
 
 Backup before you upgrade (WAL-safe, one file, no downtime):
 
@@ -111,20 +111,10 @@ python server.py
 ```
 serves the identical app on `0.0.0.0:8080` with the DB at `./huntflow.db`.
 
-## If th-magma-public changes
-
-This folder started as a snapshot of `../th-magma-public` (12 `.html` pages,
-`css/`, `js/`, `data/`) and has since diverged: it adds the **Plugins** page
-and the **PDF / XLSX / JPEG** export buttons (Manager, SDM, Sales). Refreshing
-overwrites those additions — re-copy the base files from `../th-magma-public`,
-then re-apply the Plugins page and the export buttons, bump `js/app.js?v=` in
-every page, rebuild. The original folder is never modified.
-
 ## Known issues
 
 The current limitations of this deployment. A full security audit was run
-(vulnerabilities found and since fixed, S1–S8, and retested); that report is
-kept out of the public repo, and none of those findings are open.
+(vulnerabilities found and since fixed).
 
 - **Plain HTTP only (by design).** The password travels as SHA-256 computed in
   the browser (Web Crypto in secure contexts, a built-in pure-JS fallback
