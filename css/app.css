@@ -190,11 +190,15 @@ nav a:hover svg { transform: translateY(-1px); }
 }
 .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .kpi .icon {
-  width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  color: var(--kpi-tint, var(--accent)); background: color-mix(in srgb, var(--kpi-tint, var(--accent)) 12%, transparent);
+  width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  color: var(--kpi-tint, var(--accent));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--kpi-tint, var(--accent)) 32%, transparent), color-mix(in srgb, var(--kpi-tint, var(--accent)) 8%, transparent));
+  border: 1px solid color-mix(in srgb, var(--kpi-tint, var(--accent)) 32%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 5px 12px color-mix(in srgb, var(--kpi-tint, var(--accent)) 26%, transparent);
   transition: transform var(--t-med) var(--ease);
 }
-.kpi:hover .icon { transform: translateY(-1px) scale(1.05); }
+.kpi .icon svg { filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, .3)); }
+.kpi:hover .icon { transform: translateY(-2px) scale(1.07) rotate(-3deg); }
 .kpi .num { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .kpi .lbl { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .kpi.accent .num { color: var(--accent); } .kpi.ok .num { color: var(--success); }
@@ -410,6 +414,26 @@ textarea { min-height: 84px; resize: vertical; }
 /* toast: icon + message layout */
 #toast { display: flex; align-items: center; gap: 8px; }
 #toast svg { color: var(--accent); flex-shrink: 0; }
+/* page flow: KPI tiles and cards rise in staggered, top-left to bottom-right */
+@keyframes riseIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+.kpis > .kpi, .grid > .card { animation: riseIn .45s var(--ease) both; }
+.kpis > :nth-child(1), .grid > :nth-child(1) { animation-delay: .03s }
+.kpis > :nth-child(2), .grid > :nth-child(2) { animation-delay: .07s }
+.kpis > :nth-child(3), .grid > :nth-child(3) { animation-delay: .11s }
+.kpis > :nth-child(4), .grid > :nth-child(4) { animation-delay: .15s }
+.kpis > :nth-child(5), .grid > :nth-child(5) { animation-delay: .19s }
+.kpis > :nth-child(6), .grid > :nth-child(6) { animation-delay: .23s }
+.kpis > :nth-child(7), .grid > :nth-child(7) { animation-delay: .27s }
+.kpis > :nth-child(8), .grid > :nth-child(8) { animation-delay: .31s }
+.kpis > :nth-child(n+9), .grid > :nth-child(n+9) { animation-delay: .35s }
+/* the icon draw-in follows the same stagger */
+.kpis > .kpi:nth-child(2) .icon svg *, .kpis > .kpi:nth-child(3) .icon svg *,
+.kpis > .kpi:nth-child(4) .icon svg *, .kpis > .kpi:nth-child(5) .icon svg * { animation-delay: .1s }
+/* active nav item's icon pops once on arrival */
+@keyframes iconPop { 0% { transform: scale(.5); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+nav a.active svg, nav .navbtn.active > svg:first-child { animation: iconPop .4s var(--ease); }
+/* icon buttons get a gentle tilt on hover */
+.iconbtn:hover svg { transform: rotate(-8deg) scale(1.1); }
 
 /* ---------- Reduced motion: everything lands instantly ---------- */
 @media (prefers-reduced-motion: reduce) {
