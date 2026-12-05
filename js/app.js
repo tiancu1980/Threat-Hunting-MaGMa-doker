@@ -18,7 +18,7 @@
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   // the version baked into this build — compared with the GitHub latest release (topbar notice)
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
