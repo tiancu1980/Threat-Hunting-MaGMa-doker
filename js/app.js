@@ -18,7 +18,7 @@
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   // the version baked into this build — compared with the GitHub latest release (topbar notice)
-  const APP_VERSION = '1.1.1';
+  const APP_VERSION = '1.2.0';
   const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
@@ -629,18 +629,18 @@
 
   // ---------- nav by role ----------
   const ALL_PAGES = [
-    ['backlog.html', 'Backlog'],
-    ['index.html', 'Dashboard'],
-    ['manager.html', 'Manager View'],
-    ['sdm.html', 'SDM View'],
-    ['sales.html', 'Sales View'],
-    ['hunts.html', 'Hunts'],
-    ['attack.html', 'ATT&CK'],
-    ['new-hunt.html', 'New Hunt'],
-    ['references.html', 'References'],
-    ['calculator.html', 'Calculator'],
-    ['plugins.html', 'Plugins'],
-    ['admin.html', 'Admin'],
+    ['backlog.html', 'Backlog', 'layers'],
+    ['index.html', 'Dashboard', 'grid'],
+    ['manager.html', 'Manager View', 'shield'],
+    ['sdm.html', 'SDM View', 'signal'],
+    ['sales.html', 'Sales View', 'rise'],
+    ['hunts.html', 'Hunts', 'target'],
+    ['attack.html', 'ATT&CK', 'zap'],
+    ['new-hunt.html', 'New Hunt', 'plus'],
+    ['references.html', 'References', 'book'],
+    ['calculator.html', 'Calculator', 'calculator'],
+    ['plugins.html', 'Plugins', 'package'],
+    ['admin.html', 'Admin', 'key'],
   ];
   // Admin / Manager / Analyst are GLOBAL (all customers); SDM and Sales are per-customer (huntflow_sdm_assign)
   const GLOBAL_ROLES = ['admin', 'manager', 'analyst'];
@@ -885,8 +885,8 @@
     const navEl = document.createElement('nav');
     const renderNav = () => {
       const here = (location.pathname.split('/').pop() || 'index.html');
-      navEl.innerHTML = App.nav(role()).map(([href, label]) =>
-        `<a href="${href}" class="${here === href ? 'active' : ''}">${label}</a>`).join('');
+      navEl.innerHTML = App.nav(role()).map(([href, label, ic]) =>
+        `<a href="${href}" class="${here === href ? 'active' : ''}">${icon(ic, 14)} ${label}</a>`).join('');
     };
     renderNav();
     document.body.insertBefore(navEl, document.body.children[1]);
@@ -897,7 +897,7 @@
     toast.id = 'toast';
     document.body.appendChild(toast);
     App.toast = window.toast = (msg) => {
-      toast.textContent = msg;
+      toast.innerHTML = icon('check', 14) + '<span>' + esc(msg) + '</span>';
       toast.classList.add('show');
       clearTimeout(window._toastT);
       window._toastT = setTimeout(() => toast.classList.remove('show'), 3200);
@@ -961,6 +961,8 @@
     zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+    calculator: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   };
   function icon(name, s) {
     return `<svg width="${s || 16}" height="${s || 16}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;

@@ -115,6 +115,8 @@ nav a {
 }
 nav a:hover { color: var(--text); background: var(--surface2); }
 nav a.active { color: var(--accent); border-bottom-color: var(--accent); background: transparent; }
+nav a svg { vertical-align: -2px; margin-right: 2px; transition: transform var(--t-fast) var(--ease); }
+nav a:hover svg { transform: translateY(-1px); }
 
 /* ---------- Layout ---------- */
 .wrap { padding: 24px; max-width: 1400px; margin: 0 auto; }
@@ -331,6 +333,33 @@ textarea { min-height: 84px; resize: vertical; }
 
 .deny { text-align: center; padding: 80px 20px; color: var(--muted); }
 .deny .code { font-size: 56px; font-weight: 800; color: var(--danger); opacity: .6; }
+
+/* ---------- Motion & interaction layer (pass 2) ---------- */
+/* icons stroke-draw themselves in on first paint */
+.kpi .icon svg *, .card h3 svg * { stroke-dasharray: 90; stroke-dashoffset: 90; animation: draw .9s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+/* icon micro-motion on hover */
+.btn svg { transition: transform var(--t-fast) var(--ease); }
+.btn:hover svg { transform: scale(1.15); }
+.nav-hover-icon, nav a { position: relative; }
+/* sync pill: living dot */
+#t-syncst::before { animation: pulse 2.4s var(--ease) infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* drawer: content cascades in behind the slide */
+.drawer.open > *:not(.x) { animation: fadeUp .3s var(--ease) both; }
+.drawer.open > *:nth-child(3) { animation-delay: .04s } .drawer.open > *:nth-child(4) { animation-delay: .08s }
+.drawer.open > *:nth-child(5) { animation-delay: .12s } .drawer.open > *:nth-child(6) { animation-delay: .16s }
+.drawer.open > *:nth-child(7) { animation-delay: .2s } .drawer.open > *:nth-child(n+8) { animation-delay: .24s }
+/* tables fade in as one block (rows are too many to stagger) */
+.scroll table tbody { animation: fadeUp .3s var(--ease) both; }
+/* press feedback everywhere chips/switches live */
+.chip:active { transform: scale(.95); }
+.switch:active span::after { width: 20px; }
+/* stepper: current step gets a soft halo */
+.stepper .step.cur { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+/* toast: icon + message layout */
+#toast { display: flex; align-items: center; gap: 8px; }
+#toast svg { color: var(--accent); flex-shrink: 0; }
 
 /* ---------- Reduced motion: everything lands instantly ---------- */
 @media (prefers-reduced-motion: reduce) {
