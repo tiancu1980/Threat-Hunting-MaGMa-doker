@@ -6,10 +6,11 @@
 <title>Sales Pitch · HuntFlow</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=6">
+<script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
+<link rel="stylesheet" href="css/app.css?v=7">
 <script src="js/data-embed.js"></script>
 <script src="js/calculator-data.js"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/app.js?v=13"></script>
 <script src="js/export.js"></script>
 <style>
   .pitch-ctl { display:flex; align-items:center; gap:8px; }
@@ -190,9 +191,9 @@
       const xl = vals.map((v, i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="var(--muted)">M${i + 1}</text>`).join('');
       return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block">${g}${band}<polyline points="${pts}" fill="none" stroke="${o.stroke}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>${dots}${xl}</svg>`;
     }
-    document.getElementById('sp1').innerHTML = chart(sP50, { stroke: '#f0637a', band: sP90 });
+    document.getElementById('sp1').innerHTML = chart(sP50, { stroke: 'var(--danger)', band: sP90 });
     document.getElementById('sp1lbl').textContent = 'incidents found / month — mid (shaded band = top 10% of ' + SIMS + ' Monte Carlo runs)';
-    document.getElementById('sp2').innerHTML = chart(hrs, { stroke: '#8b7cf6' });
+    document.getElementById('sp2').innerHTML = chart(hrs, { stroke: 'var(--violet)' });
     document.getElementById('sp2lbl').textContent = 'committed hours / month (with month-to-month variation)';
 
     // 12-month detail — every figure readable

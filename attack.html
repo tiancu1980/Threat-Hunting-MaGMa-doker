@@ -6,9 +6,10 @@
 <title>ATT&CK Kill Chain · HuntFlow</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=6">
+<script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
+<link rel="stylesheet" href="css/app.css?v=7">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/app.js?v=13"></script>
 <style>
   :root { --flowgreen: #22c55e; }
   main.wrap { padding: 16px 24px; max-width: none; }
@@ -43,7 +44,7 @@
   .trow.c0 { opacity: .45; }
   .trow.c1 .badge { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
   .trow.c2 .badge { background: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
-  .trow.c3 .badge { background: color-mix(in srgb, var(--accent) 70%, transparent); color: #06121c; }
+  .trow.c3 .badge { background: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--on-accent); }
   .trow[data-ta], #xcut { cursor: pointer; }
   .trow[data-ta]:hover { outline: 2px solid var(--accent); }
   #xcut:hover { border-color: var(--accent); }

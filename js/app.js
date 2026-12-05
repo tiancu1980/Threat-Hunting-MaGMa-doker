@@ -18,7 +18,7 @@
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   // the version baked into this build — compared with the GitHub latest release (topbar notice)
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.1.1';
   const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
@@ -669,13 +669,45 @@
       '<span style="display:flex;align-items:center;gap:8px">' +
       '<span class="pill mature" id="t-role"></span><b id="t-user"></b></span>' +
       '<button class="btn sm ghost" id="t-pass" title="Change password">' + icon('key', 14) + ' Change password</button>' +
-      '<span class="pill" id="t-syncst" style="color:#787878" title="Checking…">sync</span>' +
+      '<span class="pill" id="t-syncst" style="color:var(--muted)" title="Checking…">sync</span>' +
       '<button class="btn sm ghost" id="t-logout">Logout</button>' +
       '<select class="select" id="t-range" title="Range">' +
       '<option value="30">30d</option><option value="90">90d</option><option value="365">1y</option><option value="1095">3y</option></select>' + tip('range');
     document.body.prepend(bar);
     loadBrand();
     armTips();
+    // ---- theme + accent controls (persisted per browser: huntflow_ui) ----
+    (function uiTheme() {
+      let cfg = {};
+      try { cfg = JSON.parse(localStorage.getItem('huntflow_ui') || '{}') || {}; } catch { /* corrupt — fall through to defaults */ }
+      const ACCENTS = [['cyan', '#38bdf8'], ['violet', '#a78bfa'], ['green', '#34d399'], ['amber', '#f5b544']];
+      const cur = () => ({ theme: cfg.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'), accent: cfg.accent || 'cyan' });
+      const ctl = document.createElement('span');
+      ctl.className = 'themectl';
+      ctl.innerHTML = ACCENTS.map(a =>
+        `<span class="accentdot" data-accent="${a[0]}" style="background:${a[1]}" title="Accent: ${a[0]}" role="button" tabindex="0"></span>`).join('') +
+        '<button class="iconbtn" id="t-theme" title="Toggle dark / light theme"></button>';
+      bar.querySelector('#t-range').before(ctl);
+      const apply = () => {
+        const c = cur();
+        document.documentElement.dataset.theme = c.theme;
+        document.documentElement.dataset.accent = c.accent;
+        ctl.querySelector('#t-theme').innerHTML = icon(c.theme === 'dark' ? 'sun' : 'moon', 16);
+        ctl.querySelectorAll('.accentdot').forEach(d => d.classList.toggle('on', d.dataset.accent === c.accent));
+      };
+      ctl.addEventListener('click', e => {
+        const dot = e.target.closest('.accentdot');
+        if (dot) cfg.accent = dot.dataset.accent;
+        else if (e.target.closest('#t-theme')) cfg.theme = cur().theme === 'dark' ? 'light' : 'dark';
+        else return;
+        localStorage.setItem('huntflow_ui', JSON.stringify(cfg));
+        apply();
+      });
+      ctl.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.click(); }
+      });
+      apply();
+    })();
     // update check: baked-in version vs the GitHub latest release — once a day, silent offline
     (function updateCheck() {
       const newer = (a, b) => {
@@ -796,7 +828,7 @@
     // grey, tell the user to restart via the launcher (start-huntflow).
     let pillState = 'grey';
     const setSyncSt = (state, ts) => {
-      const c = { green: '#00e676', orange: '#ffb300', grey: '#787878' }[state];
+      const c = { green: 'var(--success)', orange: 'var(--warn)', grey: 'var(--muted)' }[state];
       syncSt.style.color = c;
       syncSt.style.background = state === 'grey' ? 'transparent' : 'color-mix(in srgb, ' + c + ' 12%, transparent)';
       syncSt.innerHTML = 'sync' + (ts ? ' ' + ts.slice(11, 16) : '');
@@ -927,6 +959,8 @@
     package: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
     signal: '<path d="M5 20v-5"/><path d="M10 20v-9"/><path d="M15 20v-13"/><path d="M20 20V4"/>',
     zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   };
   function icon(name, s) {
     return `<svg width="${s || 16}" height="${s || 16}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
