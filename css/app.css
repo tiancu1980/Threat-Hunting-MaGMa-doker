@@ -91,6 +91,27 @@ a { color: var(--accent); text-decoration: none; transition: color var(--t-fast)
 .themectl .accentdot:hover { transform: scale(1.2); }
 .themectl .accentdot.on { border-color: var(--text); transform: scale(1.1); }
 
+/* user menu: account + status live in one dropdown, topbar stays slim */
+.usermenu { position: relative; }
+.userbtn {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2);
+  color: var(--text); cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.userbtn:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+.userbtn svg { color: var(--muted); transition: transform var(--t-fast) var(--ease); }
+.usermenu:has(.userdrop.open) .userbtn svg { transform: rotate(180deg); }
+.userdrop {
+  position: absolute; top: calc(100% + 10px); right: 0; min-width: 230px; z-index: 60;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+}
+.userdrop:not(.open) { display: none; }
+.userdrop.open { display: flex; animation: fadeUp .18s var(--ease) both; }
+.userdrop .urow { display: flex; width: 100%; align-items: center; }
+.userdrop .btn { width: 100%; justify-content: flex-start; }
+
 /* ---------- Footer ---------- */
 .footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; padding: 14px 16px; margin-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
 .footer a { color: var(--muted); }
@@ -107,15 +128,44 @@ a { color: var(--accent); text-decoration: none; transition: color var(--t-fast)
 .select .label { color: var(--muted); margin-right: 6px; }
 
 /* ---------- Nav ---------- */
-nav { display: flex; gap: 4px; padding: 12px 24px 0; }
+nav {
+  display: flex; gap: 2px; flex-wrap: wrap; padding: 8px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.navsep { width: 1px; align-self: stretch; background: var(--border); margin: 4px 10px; }
+.navmenu { position: relative; }
+.navbtn {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600;
+  padding: 7px 14px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.navbtn:hover { color: var(--text); background: var(--surface2); }
+.navbtn.active, .navmenu.open .navbtn {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.navmenu.open .navbtn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent); }
+.navbtn svg:last-child { color: var(--muted); transition: transform var(--t-fast) var(--ease); }
+.navmenu.open .navbtn svg:last-child { transform: rotate(180deg); }
+.navdrop {
+  position: absolute; top: calc(100% + 10px); left: 0; min-width: 200px; z-index: 60;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 6px; display: none; flex-direction: column; gap: 2px;
+}
+.navmenu.open .navdrop { display: flex; animation: fadeUp .18s var(--ease) both; }
+.navdrop a { border-radius: var(--radius-sm); justify-content: flex-start; }
 nav a {
-  padding: 8px 16px; border-radius: 10px 10px 0 0; color: var(--muted); font-weight: 600; font-size: 13px;
-  border-bottom: 2px solid transparent;
-  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+  display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap;
+  padding: 7px 14px; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: 13px;
+  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
 nav a:hover { color: var(--text); background: var(--surface2); }
-nav a.active { color: var(--accent); border-bottom-color: var(--accent); background: transparent; }
-nav a svg { vertical-align: -2px; margin-right: 2px; transition: transform var(--t-fast) var(--ease); }
+nav a.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+nav a svg { flex: none; transition: transform var(--t-fast) var(--ease); }
 nav a:hover svg { transform: translateY(-1px); }
 
 /* ---------- Layout ---------- */

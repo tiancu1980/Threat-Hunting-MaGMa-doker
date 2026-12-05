@@ -654,6 +654,14 @@
   };
   function nav(r) { return NAV[r] || NAV.analyst; }
 
+  // nav grouping: primary pills stay visible, the rest fold into dropdowns
+  const NAV_GROUPS = [
+    { pages: ['index.html', 'hunts.html', 'backlog.html', 'new-hunt.html'] },
+    { label: 'Views', icon: 'signal', pages: ['manager.html', 'sdm.html', 'sales.html'] },
+    { label: 'Tools', icon: 'package', pages: ['attack.html', 'references.html', 'calculator.html', 'plugins.html'] },
+    { pages: ['admin.html'] },
+  ];
+
   // Tracker for analyst hunts awaiting approval
   let analystPending = null;
 
@@ -666,13 +674,17 @@
       '<div class="brand"><span class="logo" id="t-logo">M</span> <span id="t-brandname">HuntFlow</span> <small id="t-tenantname">' + esc(tenantName()) + '</small></div>' +
       '<div class="spacer"></div>' +
       '<select class="select" id="t-tenant" title="Tenant"></select>' + tip('tenant') +
-      '<span style="display:flex;align-items:center;gap:8px">' +
-      '<span class="pill mature" id="t-role"></span><b id="t-user"></b></span>' +
-      '<button class="btn sm ghost" id="t-pass" title="Change password">' + icon('key', 14) + ' Change password</button>' +
-      '<span class="pill" id="t-syncst" style="color:var(--muted)" title="Checking…">sync</span>' +
-      '<button class="btn sm ghost" id="t-logout">Logout</button>' +
       '<select class="select" id="t-range" title="Range">' +
-      '<option value="30">30d</option><option value="90">90d</option><option value="365">1y</option><option value="1095">3y</option></select>' + tip('range');
+      '<option value="30">30d</option><option value="90">90d</option><option value="365">1y</option><option value="1095">3y</option></select>' + tip('range') +
+      '<div class="usermenu">' +
+      '<button class="userbtn" id="t-userbtn" title="Account & status">' +
+      '<b id="t-user"></b>' + icon('chevron-down', 14) + '</button>' +
+      '<div class="userdrop" id="t-drop">' +
+      '<div class="urow"><span class="pill mature" id="t-role"></span></div>' +
+      '<div class="urow"><span class="pill" id="t-syncst" style="color:var(--muted)" title="Checking…">sync</span></div>' +
+      '<button class="btn sm ghost" id="t-pass" title="Change password">' + icon('key', 14) + ' Change password</button>' +
+      '<button class="btn sm ghost" id="t-logout">Logout</button>' +
+      '</div></div>';
     document.body.prepend(bar);
     loadBrand();
     armTips();
@@ -687,7 +699,7 @@
       ctl.innerHTML = ACCENTS.map(a =>
         `<span class="accentdot" data-accent="${a[0]}" style="background:${a[1]}" title="Accent: ${a[0]}" role="button" tabindex="0"></span>`).join('') +
         '<button class="iconbtn" id="t-theme" title="Toggle dark / light theme"></button>';
-      bar.querySelector('#t-range').before(ctl);
+      bar.querySelector('.usermenu').before(ctl);
       const apply = () => {
         const c = cur();
         document.documentElement.dataset.theme = c.theme;
@@ -723,7 +735,7 @@
         el.href = 'https://github.com/' + GH_REPO + '/releases';
         el.target = '_blank'; el.rel = 'noopener';
         el.innerHTML = icon('arrow-right', 12) + ' v' + esc(tag) + ' available';
-        bar.querySelector('#t-syncst').before(el);
+        bar.querySelector('.usermenu').before(el);
       };
       try {
         const c = JSON.parse(localStorage.getItem('hf_version_check') || 'null');
@@ -767,6 +779,12 @@
     renderUser(); subs.push(renderUser);
     bar.querySelector('#t-logout').addEventListener('click', logout);
     bar.querySelector('#t-pass').addEventListener('click', changePass);
+    // user menu dropdown: toggle on click, close on outside click / Esc / action
+    const um = bar.querySelector('.usermenu'), drop = bar.querySelector('#t-drop');
+    bar.querySelector('#t-userbtn').addEventListener('click', () => drop.classList.toggle('open'));
+    document.addEventListener('click', e => { if (!um.contains(e.target)) drop.classList.remove('open'); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') drop.classList.remove('open'); });
+    drop.addEventListener('click', e => { if (e.target.closest('#t-pass,#t-logout')) drop.classList.remove('open'); });
 
     // ---- server sync — fully automatic ----
     // The HuntFlow container is the single source of truth (SQLite on its
@@ -885,12 +903,29 @@
     const navEl = document.createElement('nav');
     const renderNav = () => {
       const here = (location.pathname.split('/').pop() || 'index.html');
-      navEl.innerHTML = App.nav(role()).map(([href, label, ic]) =>
-        `<a href="${href}" class="${here === href ? 'active' : ''}">${icon(ic, 14)} ${label}</a>`).join('');
+      const allowed = App.nav(role());
+      const pill = ([href, label, ic]) =>
+        `<a href="${href}" class="${here === href ? 'active' : ''}">${icon(ic, 14)} ${label}</a>`;
+      const parts = NAV_GROUPS.map(g => {
+        const items = g.pages.map(h => allowed.find(p => p[0] === h)).filter(Boolean);
+        if (!items.length) return '';
+        if (!g.label) return items.map(pill).join('');
+        const active = items.some(p => p[0] === here);
+        return `<span class="navmenu"><button class="navbtn ${active ? 'active' : ''}" title="${g.label}">${icon(g.icon, 14)} ${g.label} ${icon('chevron-down', 12)}</button><span class="navdrop">${items.map(pill).join('')}</span></span>`;
+      }).filter(Boolean);
+      navEl.innerHTML = parts.join('<span class="navsep"></span>');
     };
     renderNav();
     document.body.insertBefore(navEl, document.body.children[1]);
     subs.push(renderNav);   // re-render nav on role/tenant/range change
+    navEl.addEventListener('click', e => {
+      const closeAll = () => navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open'));
+      const btn = e.target.closest('.navbtn');
+      if (btn) { const m = btn.parentElement, was = m.classList.contains('open'); closeAll(); if (!was) m.classList.add('open'); }
+      else if (e.target.closest('a')) closeAll();
+    });
+    document.addEventListener('click', e => { if (!navEl.contains(e.target)) navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
 
     // Toast
     const toast = document.createElement('div');
@@ -962,6 +997,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
     calculator: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   };
   function icon(name, s) {
