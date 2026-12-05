@@ -416,7 +416,9 @@ textarea { min-height: 84px; resize: vertical; }
 #toast svg { color: var(--accent); flex-shrink: 0; }
 /* page flow: KPI tiles and cards rise in staggered, top-left to bottom-right */
 @keyframes riseIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
-.kpis > .kpi, .grid > .card { animation: riseIn .45s var(--ease) both; }
+.kpis > .kpi, .grid > .card, .page > .card { animation: riseIn .45s var(--ease) both; }
+.page > .card:nth-child(2) { animation-delay: .07s } .page > .card:nth-child(3) { animation-delay: .11s }
+.page > .card:nth-child(4) { animation-delay: .15s } .page > .card:nth-child(n+5) { animation-delay: .19s }
 .kpis > :nth-child(1), .grid > :nth-child(1) { animation-delay: .03s }
 .kpis > :nth-child(2), .grid > :nth-child(2) { animation-delay: .07s }
 .kpis > :nth-child(3), .grid > :nth-child(3) { animation-delay: .11s }
@@ -432,6 +434,19 @@ textarea { min-height: 84px; resize: vertical; }
 /* active nav item's icon pops once on arrival */
 @keyframes iconPop { 0% { transform: scale(.5); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
 nav a.active svg, nav .navbtn.active > svg:first-child { animation: iconPop .4s var(--ease); }
+/* dropdown items nudge their icon on hover */
+nav .navdrop a:hover svg { transform: translateX(2px); }
+/* card header icons: the same 3D app-icon badge as KPI tiles, on every page */
+.card h3 svg {
+  width: 17px; height: 17px; padding: 6px; box-sizing: content-box; border-radius: 9px;
+  color: var(--accent); vertical-align: middle; margin-right: 8px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 8%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 4px 10px color-mix(in srgb, var(--accent) 22%, transparent);
+  filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, .3));
+  transition: transform var(--t-fast) var(--ease);
+}
+.card h3:hover svg { transform: translateY(-1px) rotate(-3deg); }
 /* icon buttons get a gentle tilt on hover */
 .iconbtn:hover svg { transform: rotate(-8deg) scale(1.1); }
 

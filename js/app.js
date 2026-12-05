@@ -18,7 +18,7 @@
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   // the version baked into this build — compared with the GitHub latest release (topbar notice)
-  const APP_VERSION = '1.2.2';
+  const APP_VERSION = '1.2.3';
   const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
@@ -926,6 +926,29 @@
     });
     document.addEventListener('click', e => { if (!navEl.contains(e.target)) navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
+
+    // every card heading gets its 3D badge icon (keyword → icon; unmatched headings stay plain)
+    const headIcons = () => {
+      const MAP = [
+        [/attack types/i, 'book'], [/threat hunting process|backlog/i, 'layers'],
+        [/att&ck|attack/i, 'zap'], [/recent/i, 'clock'], [/risk|kri\b|kci\b/i, 'shield'],
+        [/approvals/i, 'check'], [/soc/i, 'radio'], [/customers|tenant|sla/i, 'list'],
+        [/users|roles/i, 'key'], [/assignment/i, 'shuffle'], [/branding/i, 'star'], [/data|backup/i, 'database'],
+        [/connectors|plugins|packaging|forecast/i, 'package'], [/parameters/i, 'calculator'],
+        [/effort|hours/i, 'clock'], [/activity/i, 'signal'], [/per month/i, 'target'],
+        [/tier promise|what they get|promise/i, 'star'], [/next session|queue/i, 'timer'],
+      ];
+      document.querySelectorAll('.card h3').forEach(h => {
+        if (h.querySelector('svg')) return;
+        const hit = MAP.find(([re]) => re.test(h.textContent));
+        if (hit) h.insertAdjacentHTML('afterbegin', icon(hit[1], 15) + ' ');
+      });
+    };
+    // deferred: pages like admin re-render body.innerHTML after chrome(), so
+    // badge once the current task's render has settled
+    const queueHeadIcons = () => setTimeout(headIcons, 0);
+    queueHeadIcons();
+    subs.push(queueHeadIcons);   // re-apply after data re-renders (backlog groups, references)
 
     // Toast
     const toast = document.createElement('div');
