@@ -33,9 +33,12 @@ role** if opened by URL).
 
 **Hunts and maturity** — every hunt records **who** last changed it and
 **when** (plus a revision counter). Maturity is derived from the run count:
-**new** (0 runs) → **experimental** (1–2 runs) → **final** (3+ runs). The
-**Backlog shuffle** offers never-run hunts first, then the oldest last run;
-unapproved *proposal* hunts are excluded from it.
+**new** (0 runs) → **experimental** (1–2 runs) → **final** (3+ runs) — or
+earlier at the hunt's **rehunt target** (manager-set, default 3 runs; the hunt
+auto-matures when a completed run reaches it), or by hand when the manager
+marks it mature. The **Backlog shuffle** offers never-run hunts first, then
+the oldest last run; unapproved *proposal* hunts — and hunts **sent to the SOC**
+for that customer — are excluded from it.
 
 **The portfolio** — the Backlog is a cross-customer **portfolio** by default:
 it groups each hunt-concept across every customer you can access ("3 of 5
@@ -83,7 +86,14 @@ Plugins. The manager is the team's **traffic controller**:
 2. **Approvals** — the *Approvals* card lists **unapproved proposal** hunts
    (analysts may move a hunt *new → proposal*; only that step is gated).
    Click **✓ Approve** per hunt, or **Approve all** — approving unlocks the
-   hunt's **Advance** button and puts it back into the shuffle.
+   hunt's **Advance** button and puts it back into the shuffle. Tick
+   **mark mature** on a row to approve it *and* declare it mature at once.
+   The **SOC handover** card lists every mature hunt: proposed ones first
+   (SDM proposals), then the rest. **Send to SOC** records the handover (who +
+   when): the hunt stays in the backlog with a *sent to SOC* pill but is done
+   for that customer — no queue, initiate or rerun. **SOC detections** and
+   **Mature (final)** are KPI tiles and report sections — the added-value
+   metric of the program.
 3. **Backlog / Hunts** — the cross-customer portfolio (see above); the
    manager can initiate a hunt for any customer they can access and open any
    hunt to **edit it** (status stepper + run stats), just like the analyst.
@@ -139,13 +149,17 @@ security posture**:
    activity — plus **4 KCI** and a **Risk (KRI)** card. Hover any **ⓘ** for
    what a number means. The **PDF / XLSX / JPEG** buttons (top right) export
    this view as a report — see the Reports & exports section.
-2. **Scope selector** — narrow the tiles (e.g. by kill-chain area) before
+2. **SOC proposals** — the *SOC proposals* card lists your customers' mature
+   hunts. **Propose to SOC** flags one for handover; the manager sends it over
+   from the Manager view (SOC handover card). **SOC detections** / **Mature
+   (final)** KPI tiles and a report section track the handovers.
+3. **Scope selector** — narrow the tiles (e.g. by kill-chain area) before
    you report upward.
-3. **Calculator** — visualize the effort/packaging numbers for the customer
+4. **Calculator** — visualize the effort/packaging numbers for the customer
    (**visualize-only** — the save row is hidden; SLAs are saved by the
    manager).
-4. **ATT&CK** — the kill-chain map for the customer's hunts.
-5. **Plugins** — the same experimental connectors preview as the manager's
+5. **ATT&CK** — the kill-chain map for the customer's hunts.
+6. **Plugins** — the same experimental connectors preview as the manager's
    (see above).
 
 The manager sets your customer assignments in Admin → Users. You cannot open
@@ -199,11 +213,12 @@ Files are named `<customer>-hunting-<tier>-<timestamp>` — the customer is the
 selected scope's tenant (or `all-customers` / `prospect`), the tier is the
 customer's SLA level (or `program` / `na`). Report content:
 
-- **Manager** — the KPI tiles, KRI (risk), KCI (compliance), the per-customer
-  table, recent hunts.
+- **Manager** — the KPI tiles (incl. **SOC detections** / **Mature (final)**),
+  KRI (risk), KCI (compliance), the per-customer table, the **SOC handover**
+  list, recent hunts.
 - **SDM** — the same KPI / KRI / KCI plus the customer's **SLA tier** and
-  "what the customer can expect" (when the customer has a tiered SLA), recent
-  hunts.
+  "what the customer can expect" (when the customer has a tiered SLA), the
+  **SOC proposals** list, recent hunts.
 - **Sales** — the packaging summary, the **12-month delivery forecast**, the
   tier's "what the customer can expect", and sample hunts (customer =
   `prospect`).
@@ -214,8 +229,12 @@ customer's SLA level (or `program` / `na`). Report content:
    assignments, and sets the SLAs.
 2. **Analysts** shuffle the backlog, run hunts (Initiate → Hunt → Finalize),
    and propose new ones (new → proposal).
-3. **Manager** approves the proposals, steers statuses, keeps the SLAs up to
-   date, and saves calculator scenarios.
-4. **SDM** reads per-customer health and reports;
-5. **Sales** turns it into the 12-month forecast. Everyone works on the same database — each change
+3. **Manager** approves the proposals (optionally marking them mature), steers
+   statuses, keeps the SLAs up to date, and saves calculator scenarios. Hunts
+   mature at their rehunt target (default 3 runs) or by hand.
+4. **SDM** proposes mature hunts to the SOC; the **Manager** sends them over —
+   each handover is a **SOC detection**, done for that customer (the concept
+   stays available for other customers).
+5. **SDM** reads per-customer health and reports;
+6. **Sales** turns it into the 12-month forecast. Everyone works on the same database — each change
    attributed to the person who made it.

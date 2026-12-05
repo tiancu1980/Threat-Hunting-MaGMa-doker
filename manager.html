@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
 <script src="js/export.js"></script>
 <style>
   .kci { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:var(--radius);
@@ -71,6 +71,12 @@
     <div id="approvals" class="scroll"></div>
   </div>
 
+  <div class="card reveal" style="margin-top:16px">
+    <h3>SOC handover <span class="count" id="soc-count"></span></h3>
+    <div class="sub" style="margin-bottom:12px">Mature hunts — send them to the SOC as live detections. SDMs can propose their customer's mature hunts first; a sent hunt is done for that customer.</div>
+    <div id="soc" class="scroll"></div>
+  </div>
+
   <div class="card" style="margin-top:16px">
     <h3>Customers <span class="count">(program efficiency)</span></h3>
     <div class="scroll">
@@ -116,12 +122,12 @@
       ' · last ' + (days >= 1095 ? '3 years' : days >= 365 ? '1 year' : days + ' days');
 
     // program totals across customers
-    let k = { total: 0, finalized: 0, mature: 0, refining: 0, proposal: 0, timeSpent: 0, avgDwellSum: 0, incidents: 0, useCases: 0, recs: 0, vulns: 0 };
+    let k = { total: 0, finalized: 0, mature: 0, socSent: 0, refining: 0, proposal: 0, timeSpent: 0, avgDwellSum: 0, incidents: 0, useCases: 0, recs: 0, vulns: 0 };
     let tacts = new Set(), runs = [], spent = 0, planned = 0;
     const per = {};
     tenants.forEach(t => {
       const kk = App.kpis(t.id, days);
-      k.total += kk.total; k.finalized += kk.finalized; k.mature += kk.mature; k.refining += kk.refining; k.proposal += kk.proposal;
+      k.total += kk.total; k.finalized += kk.finalized; k.mature += kk.mature; k.socSent += kk.socSent; k.refining += kk.refining; k.proposal += kk.proposal;
       k.timeSpent += kk.timeSpent; k.incidents += kk.incidents; k.useCases += kk.useCases; k.recs += kk.recs; k.vulns += kk.vulns;
       const list = App.hunts(t.id);
       per[t.id] = { k: kk, list };
@@ -139,7 +145,8 @@
     const tiles = [
       ['Hunts (program)', k.total, 'accent', 'layers'],
       ['Finalized', k.finalized, 'ok', 'check'],
-      ['Final (3+ runs)', k.mature, 'ok', 'star'],
+      ['Mature (final)', k.mature, 'ok', 'star'],
+      ['SOC detections', k.socSent, 'ok', 'zap'],
       ['Refining', k.refining, 'warn', 'pencil'],
       ['Proposal', k.proposal, '', 'plus'],
       ['Completion', completion + '%', 'accent', 'target'],
@@ -239,18 +246,43 @@
       return `<tr>
         <td>${E(tn)}</td><td><b>${E(h.id)}</b></td><td>${E(h.subject)}</td>
         <td><span class="pill ${E(h.status)}" style="font-size:9px">${E(h.status)}</span></td>
-        <td style="white-space:nowrap"><button class="btn sm primary" data-appr="${E(h.id)}">${App.icon('check', 12)} Approve</button></td>
+        <td style="white-space:nowrap"><label style="font-size:11px;color:var(--muted);margin-right:10px;white-space:nowrap" title="Approve and mark this hunt mature right away"><input type="checkbox" class="appr-mat" data-for="${E(h.id)}"> mark mature</label><button class="btn sm primary" data-appr="${E(h.id)}">${App.icon('check', 12)} Approve</button></td>
       </tr>`; }).join('')}</tbody></table>`
       : '<div class="sub" style="color:var(--muted)">Nothing awaiting approval.</div>');
     document.querySelectorAll('#approvals [data-appr]').forEach(b => b.onclick = () => {
       const h = App.hunts().find(x => x.id === b.dataset.appr);
-      if (h) { App.saveHunt(Object.assign({}, h, { approved: true })); window.toast(h.id + ' approved — analysts can now run it'); render(); }
+      if (!h) return;
+      const cb = [...document.querySelectorAll('.appr-mat')].find(x => x.dataset.for === b.dataset.appr);
+      const mat = !!(cb && cb.checked);
+      App.saveHunt(Object.assign({}, h, mat ? { approved: true, mature: true } : { approved: true }));
+      window.toast(h.id + (mat ? ' approved & marked mature' : ' approved') + ' — analysts can now run it'); render();
     });
     const apprAll = document.getElementById('appr-all');
     if (apprAll) apprAll.onclick = () => {
       pending.forEach(h => App.saveHunt(Object.assign({}, h, { approved: true })));
       window.toast(pending.length + ' hunts approved'); render();
     };
+
+    // SOC handover — mature hunts across the scope; proposed first, then sent
+    const socList = all.filter(h => App.maturity(h) === 'final')
+      .sort((a, b) => (!!b.socProposed - !!a.socProposed) || (b.socSentDate || '').localeCompare(a.socSentDate || ''));
+    document.getElementById('soc-count').textContent = socList.length ? socList.length + ' mature · ' + k.socSent + ' sent' : 'none yet';
+    document.getElementById('soc').innerHTML = socList.length ? `<table><thead><tr>
+      <th>Customer</th><th>ID</th><th>Subject</th><th>Runs</th><th>SOC state</th><th></th>
+    </tr></thead><tbody>${socList.map(h => { const tn = (tenants.find(t => t.id === h.tenant) || { name: h.tenant }).name;
+      const state = h.socSent
+        ? `<span class="pill mature" style="font-size:9px">sent ${E(h.socSentDate)} · ${E(h.socSentBy)}</span>`
+        : h.socProposed ? `<span class="pill refining" style="font-size:9px">proposed by ${E(h.socProposedBy)} · ${E(h.socProposedDate)}</span>`
+        : '<span style="color:var(--muted)">—</span>';
+      return `<tr>
+        <td>${E(tn)}</td><td><b>${E(h.id)}</b></td><td>${E(h.subject)}</td><td class="mono">${h.runs || 0}</td><td>${state}</td>
+        <td style="white-space:nowrap">${h.socSent ? '' : `<button class="btn sm ${h.socProposed ? 'primary' : 'ghost'}" data-soc="${E(h.id)}">${App.icon('zap', 12)} Send to SOC</button>`}</td>
+      </tr>`; }).join('')}</tbody></table>`
+      : '<div class="sub" style="color:var(--muted)">No mature hunts yet — a hunt matures at its rehunt target (default 3 runs) or when you mark it mature.</div>';
+    document.querySelectorAll('#soc [data-soc]').forEach(b => b.onclick = () => {
+      const h = App.hunts().find(x => x.id === b.dataset.soc);
+      if (h) { App.saveHunt(Object.assign({}, h, { socSent: true, socSentBy: App.user(), socSentDate: new Date().toISOString().slice(0, 10) })); window.toast(h.id + ' sent to SOC detections — done for ' + ((tenants.find(t => t.id === h.tenant) || { name: h.tenant }).name)); render(); }
+    });
 
     // per-customer table with sparkline + efficiency
     const m6 = MONTHS(6);
@@ -291,6 +323,7 @@
         ['KRI — risk', ['Indicator', 'Value'], [['Incidents', kr.incidents], ['Vulnerabilities', kr.vulns], ['Avg dwell (h)', kr.avgDwell]]],
         ['KCI — compliance', ['Indicator', 'Value'], [['SLA compliance (range)', slaPct + '%'], ['Efficiency (range)', effPct + '%'], ['Completion rate', completion + '%'], ['Backlog depth', backlog]]],
         ['Customers', ['Customer', 'Level', 'Proposal', 'Refining', 'Finalized', 'Final', 'Completion', 'Alloc h/mo', 'Spent (range)', 'Efficiency', 'Incidents', 'Vulns', 'Dwell (h)'], custRows],
+        ['SOC handover', ['Customer', 'ID', 'Subject', 'Runs', 'SOC state'], socList.map(h => [(tenants.find(t => t.id === h.tenant) || {}).name, h.id, h.subject, h.runs || 0, h.socSent ? 'sent ' + (h.socSentDate || '') + ' by ' + (h.socSentBy || '') : h.socProposed ? 'proposed by ' + (h.socProposedBy || '') : '—'])],
         ['Recent hunts', ['ID', 'Customer', 'Subject', 'Status', 'Date', 'Hrs', 'Incidents'], recent.map(h => [h.id, (tenants.find(t => t.id === h.tenant) || {}).name, h.subject, h.status, h.date || '—', h.time || 0, h.incidents || 0])],
       ],
       note: 'HuntFlow · manager dashboard · last ' + rangeLabel,

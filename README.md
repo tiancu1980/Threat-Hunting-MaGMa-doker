@@ -46,6 +46,36 @@ sees the customers it is assigned (`huntflow_sdm_assign`). The portfolio, the
 initiate picker and the New-Hunt customer picker all list only accessible
 customers, and the dashboards aggregate over that same set.
 
+## Maturity → SOC handover
+
+A mature hunt is proof the program produces value; handing it to the SOC turns
+that proof into detections. The lifecycle rides on free-form hunt fields (no
+schema change):
+
+- **Maturity.** A hunt matures at its *rehunt target* — a manager-set run
+  count (default 3) — automatically when a completed run reaches it, or by
+  hand: the manager marks/unmarks it in the hunt drawer or checks
+  "mark mature" while approving a proposal.
+- **SDM proposes, manager sends.** The SDM proposes mature hunts to the SOC
+  (SDM view → SOC proposals); the manager sends them over (Manager view → SOC
+  handover, or the hunt drawer). A sent hunt records who and when.
+- **Done for that customer.** A hunt sent to SOC stays visible in the backlog
+  with a "sent to SOC" pill, but leaves the session shuffle and loses its
+  queue / initiate / rerun actions **for that customer** — it is not re-run
+  until it would add value again. Other customers' clones of the same concept,
+  and customers whose copy is not yet mature, remain fully runnable.
+- **KPI.** "SOC detections" (and "Mature (final)") are KPI tiles on the
+  Manager and SDM views and sections of their exported reports — the metric
+  that measures the program's added value.
+
+## Version notice
+
+The app bakes in its version (`APP_VERSION` in `js/app.js`) and checks the
+GitHub **latest release** of this repository once a day (silently, offline-
+safe). When a newer release exists, a pill in the topbar links to the releases
+page. Publishing an update therefore means: bump `APP_VERSION`, commit, and
+cut a GitHub release.
+
 ## Reports & exports
 
 The Manager, SDM and Sales views carry **PDF / XLSX / JPEG** buttons that turn

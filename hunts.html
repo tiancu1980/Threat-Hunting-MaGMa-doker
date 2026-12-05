@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
 <script src="js/refs-base.js"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -61,6 +61,7 @@
     const l2opts = l2Options(h.l1 || L1[0]);
     const l2Sel = `<option value="">—</option>` + (l2cur && !l2opts.includes(l2cur) ? `<option selected>${E(l2cur)}</option>` : '') + l2opts.map(x => `<option${x === l2cur ? ' selected' : ''}>${E(x)}</option>`).join('');
     const canApprove = ['admin', 'manager'].includes(App.role());
+    const mature = App.maturity(h) === 'final';
     const overdue = h.due && h.due < today() && h.status !== 'finalized';
     const d = App.drawer(`
       <h2>${E(h.id)}</h2><div class="sub">${E(h.subject)}</div>
@@ -73,9 +74,21 @@
       ${editable ? `<div style="display:flex;gap:8px;flex-wrap:wrap">
         ${h.status === 'new' ? `<button class="btn primary sm" id="init">${App.icon('play', 14)} Initialize → proposal</button>` : ''}
         ${h.status === 'proposal' && h.approved ? `<button class="btn primary sm" id="adv">Advance → refining (run the hunt)</button>` : h.status === 'refining' ? `<button class="btn primary sm" id="adv">Advance → finalize</button>` : ''}
-        ${h.status === 'finalized' ? `<button class="btn ghost sm" id="back">${App.icon('refresh', 14)} Re-run hunt</button>` : h.status === 'refining' ? `<button class="btn ghost sm" id="back">Step back</button>` : ''}
-        ${!h.scheduled ? `<button class="btn ghost sm" id="q1">${App.icon('plus', 14)} queue next session</button>` : `<button class="btn ghost sm" id="q0">${App.icon('minus', 14)} unqueue</button>`}
+        ${h.status === 'finalized' && !h.socSent ? `<button class="btn ghost sm" id="back">${App.icon('refresh', 14)} Re-run hunt</button>` : h.status === 'refining' ? `<button class="btn ghost sm" id="back">Step back</button>` : ''}
+        ${!h.scheduled ? (h.socSent ? '' : `<button class="btn ghost sm" id="q1">${App.icon('plus', 14)} queue next session</button>`) : `<button class="btn ghost sm" id="q0">${App.icon('minus', 14)} unqueue</button>`}
         <button class="btn ghost sm" id="edit">${App.icon('pencil', 14)} Edit fields</button>
+        ${canApprove && mature && !h.socSent ? `<button class="btn sm primary" id="soc-send">${App.icon('zap', 14)} Send to SOC detections</button>` : ''}
+      </div>` : ''}
+      ${canApprove ? `<div style="margin-top:10px;padding:10px 12px;border:1px dashed var(--border);border-radius:8px">
+        <div class="sub" style="margin-bottom:8px;font-weight:700">Maturity${tip('matCtl')}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${h.mature ? `<button class="btn sm ghost" id="mat-off">${App.icon('minus', 14)} Unmark mature</button>` : `<button class="btn sm" id="mat-on">${App.icon('star', 14)} Mark mature</button>`}
+          <label style="font-size:12px;color:var(--muted)">mature after</label>
+          <input type="number" id="mat-target" class="f" min="1" max="20" value="${h.rehuntTarget || 3}" style="max-width:70px">
+          <label style="font-size:12px;color:var(--muted)">runs</label>
+          <button class="btn sm ghost" id="mat-save">Save</button>
+        </div>
+        <div class="sub" style="font-size:11px;color:var(--muted);margin-top:6px">${h.runs || 0} runs so far${h.socSent ? ` · sent to SOC ${E(h.socSentDate)} by ${E(h.socSentBy)}` : h.socProposed ? ` · proposed to SOC by ${E(h.socProposedBy)}` : mature ? ' · mature — can be sent to the SOC' : ''}</div>
       </div>` : ''}
       ${h.status === 'proposal' ? (h.approved
         ? '<div style="margin-top:8px"><span class="pill finalized" style="font-size:9px">' + App.icon('check', 12) + ' approved — ready to run</span></div>'
@@ -105,7 +118,8 @@
       </div>` : ''}
       <dl class="kv" id="kv-view">
         <dt>Proposed by${tip('pb')}</dt><dd>${E(h.proposedBy) || '—'}</dd>
-        <dt>Runs${tip('runs')}</dt><dd>${h.runs || 0} ${h.lastRun ? `· last run ${E(h.lastRun)} by ${E(h.lastRunBy) || '—'}` : '· never run'}</dd>
+        <dt>Runs${tip('runs')}</dt><dd>${h.runs || 0} ${h.lastRun ? `· last run ${E(h.lastRun)} by ${E(h.lastRunBy) || '—'}` : '· never run'}${h.rehuntTarget ? ` · matures at ${h.rehuntTarget}` : ''}</dd>
+        <dt>SOC detections${tip('soc')}</dt><dd>${h.socSent ? `sent ${E(h.socSentDate)} by ${E(h.socSentBy)} — done for this customer` : h.socProposed ? `proposed by ${E(h.socProposedBy)} · ${E(h.socProposedDate)} — awaiting manager` : '—'}</dd>
         <dt>Kill chain${tip('l1')}</dt><dd>${E(h.l1)} → ${E(h.l2id || h.l2)}</dd>
         <dt>Date completed${tip('date')}</dt><dd class="mono">${E(h.date) || '—'}</dd>
         <dt>Time spent${tip('time')}</dt><dd>${h.time || 0} h</dd>
@@ -215,6 +229,12 @@
       else { App.setStatus(h.id, 'proposal'); window.toast(h.id + ' stepped back'); }
       location.reload();
     };
+    const socSend = d.querySelector('#soc-send');
+    if (socSend) socSend.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { socSent: true, socSentBy: App.user(), socSentDate: today() })); window.toast(h.id + ' sent to SOC detections — done for this customer'); location.reload(); };
+    const matOn = d.querySelector('#mat-on'), matOff = d.querySelector('#mat-off'), matSave = d.querySelector('#mat-save');
+    if (matOn) matOn.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { mature: true })); window.toast(h.id + ' marked mature'); location.reload(); };
+    if (matOff) matOff.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { mature: false })); window.toast(h.id + ' maturity override removed'); location.reload(); };
+    if (matSave) matSave.onclick = () => { const x = find(); const n = Math.max(1, parseInt(d.querySelector('#mat-target').value, 10) || 3); App.saveHunt(Object.assign({}, x, { rehuntTarget: n })); window.toast(h.id + ' matures after ' + n + ' runs'); location.reload(); };
     const q1 = d.querySelector('#q1');
     if (q1) q1.onclick = () => { const x = find(); App.saveHunt(Object.assign({}, x, { scheduled: true, session: 'next' })); window.toast(h.id + ' queued'); location.reload(); };
     const q0 = d.querySelector('#q0');
@@ -304,9 +324,9 @@
         <td class="mono">${E(h.id)}</td><td>${E(h.subject)}</td>
         <td>${E(h.l1)} → ${E(h.l2id || h.l2)}</td>
         <td class="mono" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${E((h.mitre || '').slice(0, 48))}</td>
-        <td><span class="pill ${E(h.status)}">${E(h.status)}</span>${h.status === 'new' ? ` <a href="#${E(h.id)}" data-init="${E(h.id)}" style="font-size:10px" title="Initialize this hunt → proposal">${App.icon('play', 12)} initialize</a>` : ''}${h.status === 'proposal' ? (h.approved ? ' <span class="pill finalized" style="font-size:9px">approved</span>' : ' <span class="pill refining" style="font-size:9px">awaiting</span>') : ''}${App.maturity(h) !== 'new' ? ` <span class="pill ${App.maturity(h)}" style="font-size:9px">${App.maturity(h)}</span>` : ''}${h.scheduled ? ' <span class="pill scheduled">session</span>' : ''}</td>
+        <td><span class="pill ${E(h.status)}">${E(h.status)}</span>${h.status === 'new' ? ` <a href="#${E(h.id)}" data-init="${E(h.id)}" style="font-size:10px" title="Initialize this hunt → proposal">${App.icon('play', 12)} initialize</a>` : ''}${h.status === 'proposal' ? (h.approved ? ' <span class="pill finalized" style="font-size:9px">approved</span>' : ' <span class="pill refining" style="font-size:9px">awaiting</span>') : ''}${App.maturity(h) !== 'new' ? ` <span class="pill ${App.maturity(h)}" style="font-size:9px">${App.maturity(h)}</span>` : ''}${h.socSent ? ' <span class="pill mature" style="font-size:9px">sent to SOC</span>' : h.socProposed ? ' <span class="pill refining" style="font-size:9px">SOC proposed</span>' : ''}${h.scheduled ? ' <span class="pill scheduled">session</span>' : ''}</td>
         <td class="mono" style="color:${overdue ? 'var(--danger)' : 'var(--muted)'}">${h.due ? E(h.due) + (overdue ? ' ' + App.icon('alert', 12) : '') : '—'}</td>
-        <td class="mono">${E(h.date) || '—'}</td><td class="mono">${h.time || 0} h${h.status === 'finalized' ? ` <a href="#${E(h.id)}" data-rerun="${E(h.id)}" style="font-size:10px" title="Re-run this hunt → refining">${App.icon('refresh', 12)} rerun</a>` : ''}</td><td class="mono">${h.runs || 0}</td><td class="mono" style="color:var(--muted)">${h.lastRun || '—'}</td><td>${h.results || 0}</td><td>${h.incidents || 0}</td>
+        <td class="mono">${E(h.date) || '—'}</td><td class="mono">${h.time || 0} h${h.status === 'finalized' && !h.socSent ? ` <a href="#${E(h.id)}" data-rerun="${E(h.id)}" style="font-size:10px" title="Re-run this hunt → refining">${App.icon('refresh', 12)} rerun</a>` : ''}</td><td class="mono">${h.runs || 0}</td><td class="mono" style="color:var(--muted)">${h.lastRun || '—'}</td><td>${h.results || 0}</td><td>${h.incidents || 0}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="12" style="color:var(--muted)">No hunts match.</td></tr>';
     document.querySelectorAll('#rows tr[data-id]').forEach(tr => {

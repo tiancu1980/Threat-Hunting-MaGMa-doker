@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="css/app.css?v=6">
 <script src="js/data-embed.js"></script>
 <script src="js/calculator-data.js"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
 <script src="js/export.js"></script>
 <style>
   .kci { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:var(--radius);
@@ -79,6 +79,12 @@
     <div class="grid g3" id="process"></div>
   </div>
 
+  <div class="card reveal" style="margin-top:16px">
+    <h3>SOC proposals <span class="tip" data-tipkey="kSoc" tabindex="0" aria-label="More information">i</span> <span class="count" id="soc-count"></span></h3>
+    <div class="sub" style="margin-bottom:12px">Mature hunts — propose them to the SOC as use cases; the manager sends them over as detections. A sent hunt is done for this customer.</div>
+    <div id="soc" class="scroll"></div>
+  </div>
+
   <div class="card" style="margin-top:16px">
     <h3>Recent hunts <span class="tip" data-tipkey="cRecent" tabindex="0" aria-label="More information">i</span> <span class="count">(last 10 · selected range)</span></h3>
     <div class="scroll">
@@ -117,7 +123,7 @@
       scopeList.map(x => `<option value="${E(x.id)}" ${x.id === scope ? 'selected' : ''}>${E(x.name)}</option>`).join('');
     const list = tenants.flatMap(x => App.hunts(x.id));
     const k = tenants.reduce((a, x) => { const kk = App.kpis(x.id, days);
-      ['total', 'finalized', 'mature', 'refining', 'proposal', 'results', 'timeSpent', 'incidents', 'useCases', 'recs', 'vulns'].forEach(f => { a[f] = (a[f] || 0) + kk[f]; }); return a; }, {});
+      ['total', 'finalized', 'mature', 'socSent', 'refining', 'proposal', 'results', 'timeSpent', 'incidents', 'useCases', 'recs', 'vulns'].forEach(f => { a[f] = (a[f] || 0) + kk[f]; }); return a; }, {});
     k.completionRate = k.total ? Math.round(k.finalized / k.total * 1000) / 10 : 0;
     const dw = list.filter(h => h.dwell > 0);
     k.avgDwell = dw.length ? Math.round(dw.reduce((x, h) => x + h.dwell, 0) / dw.length) : 0;
@@ -147,7 +153,8 @@
     const tiles = [
       ['Hunts', k.total, 'accent', 'layers', 'sHunts'],
       ['Finalized', k.finalized, 'ok', 'check', 'sFinalized'],
-      ['Final (3+ runs)', k.mature, 'ok', 'star', 'sMature'],
+      ['Mature (final)', k.mature, 'ok', 'star', 'sMature'],
+      ['SOC detections', k.socSent, 'ok', 'zap', 'kSoc'],
       ['Refining', k.refining, 'warn', 'pencil', 'sRefining'],
       ['Proposal', k.proposal, '', 'plus', 'sProposal'],
       ['Completion', k.completionRate + '%', 'accent', 'target', 'sCompletion'],
@@ -237,6 +244,26 @@
     }).join('');
     document.querySelectorAll('#process .row-item').forEach(el => el.onclick = () => location.href = 'hunts.html#' + el.dataset.id);
 
+    // SOC proposals — this scope's mature hunts; propose them, the manager sends them over
+    const socList = list.filter(h => App.maturity(h) === 'final')
+      .sort((a, b) => (!!b.socSent - !!a.socSent) || (!!b.socProposed - !!a.socProposed));
+    document.getElementById('soc-count').textContent = socList.length ? socList.length + ' mature · ' + (k.socSent || 0) + ' sent' : 'none yet';
+    document.getElementById('soc').innerHTML = socList.length ? `<table><thead><tr>
+      <th>ID</th><th>Subject</th><th>Runs</th><th>SOC state</th><th></th>
+    </tr></thead><tbody>${socList.map(h => {
+      const state = h.socSent
+        ? `<span class="pill mature" style="font-size:9px">sent ${E(h.socSentDate)} · ${E(h.socSentBy)}</span>`
+        : h.socProposed ? `<span class="pill refining" style="font-size:9px">proposed — awaiting manager</span>`
+        : '<span style="color:var(--muted)">—</span>';
+      const act = h.socSent || h.socProposed ? '' : `<button class="btn sm primary" data-socp="${E(h.id)}">${App.icon('zap', 12)} Propose to SOC</button>`;
+      return `<tr><td class="mono"><b>${E(h.id)}</b></td><td>${E(h.subject)}</td><td class="mono">${h.runs || 0}</td><td>${state}</td><td style="white-space:nowrap">${act}</td></tr>`;
+    }).join('')}</tbody></table>`
+      : '<div class="sub" style="color:var(--muted)">No mature hunts for this customer yet.</div>';
+    document.querySelectorAll('#soc [data-socp]').forEach(b => b.onclick = () => {
+      const h = App.hunts().find(x => x.id === b.dataset.socp);
+      if (h) { App.saveHunt(Object.assign({}, h, { socProposed: true, socProposedBy: App.user(), socProposedDate: new Date().toISOString().slice(0, 10) })); window.toast(h.id + ' proposed to the SOC — the manager will send it over'); render(); }
+    });
+
     // recent hunts — same range rule as the KPIs
     const recent = list.filter(h => App.inRange(h, days)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
     document.getElementById('recent').innerHTML = recent.map(h =>
@@ -259,6 +286,7 @@
           ['SLA tier', ['Tier', 'Name', 'Hunting types', 'Recurrence', 'Concurrent', 'h/mo'], [[s.level, C.tiers[s.level].name, C.tiers[s.level].types, s.recurrence, s.concurrent, s.hours]]],
           ['What the customer can expect', ['Item'], C.tiers[s.level].expect.map(x => [x])],
         ] : []),
+        ['SOC proposals', ['ID', 'Subject', 'Runs', 'SOC state'], socList.map(h => [h.id, h.subject, h.runs || 0, h.socSent ? 'sent ' + (h.socSentDate || '') + ' by ' + (h.socSentBy || '') : h.socProposed ? 'proposed by ' + (h.socProposedBy || '') : '—'])],
         ['Recent hunts', ['ID', 'Subject', 'L1 → L2', 'Status', 'Date', 'Hrs', 'Incidents'], recent.map(h => [h.id, h.subject, h.l1 + ' → ' + h.l2id, h.status, h.date || '—', h.time || 0, h.incidents || 0])],
       ],
       note: 'HuntFlow · SDM view · last ' + rangeLabel,

@@ -17,6 +17,9 @@
     'huntflow_sdm_assign', 'huntflow_presence', 'huntflow_sla', 'huntflow_refs',
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
+  // the version baked into this build — compared with the GitHub latest release (topbar notice)
+  const APP_VERSION = '1.1.0';
+  const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
 
@@ -313,6 +316,7 @@
         h.runs = (prev.runs || 0) + 1;
         h.lastRun = h.date || new Date().toISOString().slice(0, 10);
         h.lastRunBy = user();
+        autoMature(h);
       }
       if (h.status === 'proposal' && !prev.proposedBy) h.proposedBy = user();
     }
@@ -334,7 +338,7 @@
       const was = h.status;
       h.status = status;
       if (status === 'proposal' && !h.proposedBy) h.proposedBy = user();
-      if (status === 'finalized' && was !== 'finalized') { h.runs = (h.runs || 0) + 1; h.lastRun = h.date || new Date().toISOString().slice(0, 10); h.lastRunBy = user(); }
+      if (status === 'finalized' && was !== 'finalized') { h.runs = (h.runs || 0) + 1; h.lastRun = h.date || new Date().toISOString().slice(0, 10); h.lastRunBy = user(); autoMature(h); }
       if (status === 'new' || status === 'proposal') {
         ['runs', 'lastRun', 'lastRunBy', 'time', 'results', 'incidents', 'useCases', 'recs', 'vulns'].forEach(k => delete h[k]);
         if (status === 'new') { delete h.date; h.approved = false; } // back to new = not approved
@@ -348,8 +352,9 @@
     const h = all.find(x => x.id === id);
     if (h) { h.scheduled = !!on; if (!on) h.session = ''; set(LS.hunts, all); }
   }
-  // Unapproved proposals need manager approval before they can enter a hunting session (new hunts are not gated)
-  function isRunnable(h) { return !(h.status === 'proposal' && !h.approved); }
+  // Unapproved proposals need manager approval before they can enter a hunting session;
+  // a hunt already sent to SOC is done for this customer — never re-run or re-queued here
+  function isRunnable(h) { return !(h.status === 'proposal' && !h.approved) && !h.socSent; }
   // Pick N backlog hunts for the next session — priority: never-run first, then oldest last run first
   function shuffle(n, tenantId) {
     const t = tenantId || tenant();
@@ -428,8 +433,12 @@
     const cutoff = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
     return !h.date || h.date >= cutoff;
   }
-  // maturity is derived from runs: 0 = new (proposal), 1-2 = experimental (after first run), 3+ = final
-  function maturity(h) { const r = h.runs || 0; return r >= 3 ? 'final' : r >= 1 ? 'experimental' : 'new'; }
+  // maturity is derived from runs: 0 = new, 1-2 = experimental, 3+ = final —
+  // or earlier at the hunt's rehunt target (manager-set, default 3), or by hand (h.mature)
+  function isMature(h) { return !!h.mature || (h.runs || 0) >= (h.rehuntTarget || 3); }
+  // a completed run that reaches the target matures the hunt automatically
+  function autoMature(h) { if (!h.mature && (h.runs || 0) >= (h.rehuntTarget || 3)) h.mature = true; }
+  function maturity(h) { if (isMature(h)) return 'final'; const r = h.runs || 0; return r >= 1 ? 'experimental' : 'new'; }
 
   // Status tiles (total/finalized/mature/refining/proposal/completion/tactics) describe the
   // CURRENT pipeline (same set as the TaHiTI board — never range-filtered).
@@ -440,14 +449,15 @@
     const all = get(LS.hunts, []).filter(h => h.tenant === t);
     const list = all.filter(h => inRange(h, d));
     const finalized = all.filter(h => h.status === 'finalized').length;
-    const mature = all.filter(h => (h.runs || 0) >= 3).length;   // recommended = 3+ runs (derived)
+    const mature = all.filter(h => isMature(h)).length;   // 3+ runs (or the hunt's target), or marked mature by hand
+    const socSent = all.filter(h => h.socSent).length;
     const refining = all.filter(h => h.status === 'refining').length;
     const proposal = all.filter(h => h.status === 'proposal').length;
     const tactics = new Set();
     all.forEach(h => { (L1_TO_TACTIC[h.l1] || []).forEach(x => tactics.add(x)); });
     const dw = list.filter(h => h.dwell > 0);
     return {
-      total: all.length, finalized, mature, refining, proposal,
+      total: all.length, finalized, mature, socSent, refining, proposal,
       completionRate: all.length ? Math.round(finalized / all.length * 1000) / 10 : 0,
       results: list.reduce((s, h) => s + (h.results || 0), 0),
       timeSpent: Math.round(list.reduce((s, h) => s + (h.time || 0), 0)),
@@ -666,6 +676,35 @@
     document.body.prepend(bar);
     loadBrand();
     armTips();
+    // update check: baked-in version vs the GitHub latest release — once a day, silent offline
+    (function updateCheck() {
+      const newer = (a, b) => {
+        const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+        for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+        return false;
+      };
+      const show = tag => {
+        const el = document.createElement('a');
+        el.className = 'pill experimental';
+        el.style.cssText = 'text-decoration:none';
+        el.title = 'A newer HuntFlow version is published on GitHub — rebuild the container to upgrade';
+        el.href = 'https://github.com/' + GH_REPO + '/releases';
+        el.target = '_blank'; el.rel = 'noopener';
+        el.innerHTML = icon('arrow-right', 12) + ' v' + esc(tag) + ' available';
+        bar.querySelector('#t-syncst').before(el);
+      };
+      try {
+        const c = JSON.parse(localStorage.getItem('hf_version_check') || 'null');
+        if (c && c.ts && Date.now() - c.ts < 864e5) { if (c.tag && newer(c.tag, APP_VERSION)) show(c.tag); return; }
+        fetch('https://api.github.com/repos/' + GH_REPO + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => {
+            const tag = j && j.tag_name ? String(j.tag_name).replace(/^v/i, '') : '';
+            localStorage.setItem('hf_version_check', JSON.stringify({ ts: Date.now(), tag }));
+            if (tag && newer(tag, APP_VERSION)) show(tag);
+          }).catch(() => {});
+      } catch { /* offline or blocked — stay silent */ }
+    })();
     // presence: stamp last activity (synced via the auto-sync file); dot = green < 5 min
     if (user()) { const p = get(LS.presence, {}); p[user()] = new Date().toISOString(); set(LS.presence, p); }
     const foot = document.createElement('footer');
@@ -949,7 +988,7 @@
     mitre: 'Related MITRE ATT&CK technique — code and name',
     hyp: 'Testable statement grounded in adversary behaviour / threat intel',
     com: 'Free-form notes on the hunt',
-    runs: 'How many times the hunt has been run (1 = experimental, 3+ = final maturity)',
+    runs: 'How many times the hunt has been run — it matures automatically at its rehunt target (default 3 runs)',
     pb: 'Who proposed this hunt',
     // shared topbar
     tenant: 'Which customer (tenant) this view shows. SDMs and Sales only see the customers assigned to them; Admin sees all. Pick one and every number on the page switches to that customer.',
@@ -958,7 +997,10 @@
     sScope: 'Who these numbers are about: one customer (its real data) or All customers (aggregated across every customer you are assigned to). Set it in the drop-down next to the title — the SLA line under the title updates to match.',
     sHunts: 'Total hunts in this customer’s backlog inside the selected window — the size of the hunting program. It grows as hunts are proposed and approved; a workload figure, not a result.',
     sFinalized: 'Hunts fully finished: executed, documented and handed over. These are the deliverables you can report to the customer, and the only hunts that count toward the Completion KCI.',
-    sMature: 'Hunts run at least 3 times. Three runs means the hunt is proven and repeatable — not a one-off experiment. This is the bank of stable, recurring detections: the core of a mature program.',
+    sMature: 'Mature (final) hunts — reached their rehunt target (default 3 runs) or marked mature by the manager. A mature hunt is proven and repeatable: the bank of stable detections the program can hand to the SOC.',
+    kSoc: 'Hunts handed over to the SOC as live detections / use cases — the added value the hunting program delivers. The manager sends mature hunts over (SDMs propose them first); a sent hunt is not run again for that customer.',
+    matCtl: 'Maturity controls (manager): mark the hunt mature by hand, or set how many runs it takes to mature automatically (default 3).',
+    soc: 'SOC handover: proposed by an SDM, sent by the manager. Once sent, this hunt is done for this customer — initiate the concept for a new customer instead.',
     sRefining: 'Hunts an analyst is building or verifying right now — work in progress. Useful, but not reliable enough to report on yet. A high number means work is underway, not that something is broken.',
     sProposal: 'Hunts proposed (by the customer, the SOC or your team) but not started. They wait in the queue for an analyst. Watch it together with the Backlog KCI — a growing queue means the team is under-resourced.',
     sCompletion: 'Percent of all hunts that are finalized (target 70%). Low means hunts are started but not finished — a delivery risk. Raise it by working down the Refining list.',
@@ -1056,7 +1098,7 @@
     loadMagma, seed, rowToHunt,
     hunts, saveHunt, setStatus, schedule, shuffle, backlog, nextSession, pendingApproval, isRunnable,
     nextHuntId, accessibleTenants, groupPortfolio, cloneHunt,
-    kpis, kri, inRange, maturity, nav, onchange, chrome, countUp, esc,
+    kpis, kri, inRange, maturity, isMature, autoMature, APP_VERSION, nav, onchange, chrome, countUp, esc,
     spark, icon, assignments, runsPerMonth: RUNS_PER_MONTH,
     loadBrand,
     put: (k, v) => set(k, v),      // write a data key to the local cache (auto-pushed to the server)
