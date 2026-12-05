@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -153,7 +153,7 @@
       <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap">
         <div style="display:flex;flex-direction:column;gap:6px">
           <label class="sub" style="color:var(--muted);font-size:12px">Organization name</label>
-          <input type="text" id="br-org" class="f" placeholder="e.g. ESG Group" maxlength="100" style="width:230px">
+          <input type="text" id="br-org" class="f" placeholder="e.g. ACME Corp" maxlength="100" style="width:230px">
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
           <label class="sub" style="color:var(--muted);font-size:12px">Logo (png / jpeg / webp / svg, up to ~1 MB)</label>
@@ -396,7 +396,7 @@
       location.reload();
     };
     document.getElementById('d-reset').onclick = async () => {
-      if (!confirm('Reset to factory state? This deletes ALL data in the HuntFlow database (tenants, users, hunts, SLAs, references) and restores the initial setup: admin/admin, DEMO tenant, 57 new hunts. Export a backup first if you need it.')) return;
+      if (!confirm('Reset to factory state? This deletes ALL data in the HuntFlow database (tenants, users, hunts, SLAs, references) and restores the initial setup: admin/admin, ACME tenant, 57 new hunts. Export a backup first if you need it.')) return;
       App.wipe();
       // Re-seed locally WITHOUT re-hydrating (a wipe must not be immediately
       // refilled with the pre-reset server data), then POST the seed snapshot:

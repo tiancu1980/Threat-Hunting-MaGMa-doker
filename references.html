@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 <script src="js/data-embed.js"></script>
 <script src="js/refs-base.js"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -51,6 +51,25 @@
       }).join('')}</div>
     </div>`;
   }
+  function statusLegend() {
+    const rows = [
+      ['new', 'New', 'Idea stage — not started, 0 runs.'],
+      ['proposal', 'Proposal', 'Awaiting manager approval.'],
+      ['refining', 'Refining', 'Being executed right now.'],
+      ['finalized', 'Finalized', 'Documented and completed.'],
+      ['mature', 'Mature / final', '3+ runs (or the hunt reached its rehunt target) — candidate for SOC handover.'],
+      ['scheduled', 'Scheduled', 'Queued in a backlog session.'],
+      ['experimental', 'Experimental', '1–2 runs — not yet mature.'],
+    ];
+    return `<div class="card" style="margin-top:16px">
+      <h3>Status colors <span class="count">what the pills mean</span></h3>
+      <p class="hint" style="color:var(--muted);font-size:12px;margin-bottom:12px">Every hunt wears one status pill; maturity flags wear theirs. Colors are the same everywhere in the app.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px 22px">
+        ${rows.map(([c, label, d]) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px">
+          <span class="pill ${c}">${label}</span><span style="color:var(--muted)">${d}</span></div>`).join('')}
+      </div>
+    </div>`;
+  }
   function render() {
     document.getElementById('scope-note').textContent = App.tenantName() + ' · ' + App.role();
     const body = document.getElementById('body');
@@ -77,7 +96,7 @@
         <div class="field" style="margin-bottom:10px"><textarea id="rd-${kind}" class="f" placeholder="${kind === 'ml' ? 'TH logic / query for this ML hunt' : 'Description (optional)'}"></textarea></div>
         <button class="btn primary" id="ra-${kind}">${App.icon('plus', 14)} Add</button>
       </div>`;
-    }).join('') + '</div>' + l2Section();
+    }).join('') + '</div>' + statusLegend() + l2Section();
     CARDS.forEach(([kind]) => {
       document.getElementById('ra-' + kind).onclick = () => {
         const name = document.getElementById('rn-' + kind).value.trim();

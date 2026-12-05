@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 # in migrate() ONLY when a feature reshapes a table the DDL can't touch (add or
 # rename a column, change a type). A new field in the hunts.data JSON or a new
 # huntflow_* meta key needs NO version bump — those are free-form.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def migrate():
@@ -91,8 +91,11 @@ def migrate():
     v = CONN.execute('PRAGMA user_version').fetchone()[0]
     if v < SCHEMA_VERSION:
         # v0 -> v1 (baseline): nothing to reshape — DDL built the current tables.
+        # v1 -> v2: example tenant renamed DEMO -> ACME (id stays 'demo').
+        if v < 2:
+            CONN.execute("update tenants set name = 'ACME' where id = 'demo' and name = 'DEMO'")
         # Add future steps here, oldest first, each guarded by its target version:
-        #   if v < 2:
+        #   if v < 3:
         #       CONN.execute('ALTER TABLE hunts ADD COLUMN priority TEXT')
         print('schema: migrated %d -> %d' % (v, SCHEMA_VERSION))
         # trusted integer constant — PRAGMA user_version can't take a bind param
@@ -119,7 +122,7 @@ def startup_seed():
         return
     CONN.execute('insert into users values (?,?,?,?,?)',
                  ('admin', 'admin', 'demo', wrap_pw(hashlib.sha256(b'admin').hexdigest()), now_iso()))
-    CONN.execute('insert into tenants values (?,?)', ('demo', 'DEMO'))
+    CONN.execute('insert into tenants values (?,?)', ('demo', 'ACME'))
     CONN.commit()
 
 

@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 <style>
   .seclbl { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
 </style>
@@ -26,6 +26,12 @@
   <div class="kpis" id="kpis"></div>
   <div class="seclbl">Activity · selected range</div>
   <div class="kpis" id="kpi-act" style="margin-bottom:24px"></div>
+
+  <div class="card reveal" style="margin-top:16px">
+    <h3>Hunting pipeline <span class="count">what we do · where each hunt is</span></h3>
+    <div class="sub" style="margin-bottom:14px">The journey of a hunt — idea, approval, execution, completion, SOC handover. Click a stage to filter the Recent hunts list below.</div>
+    <div class="pipeline" id="pipeline"></div>
+  </div>
 
   <div class="card reveal" style="margin-top:16px" data-kri>
     <h3>Risk <span class="count">KRI · selected scope</span></h3>
@@ -52,7 +58,7 @@
   </div>
 
   <div class="card" style="margin-top:16px">
-    <h3>Recent hunts <span class="count">(last 10 · selected range)</span></h3>
+    <h3>Recent hunts <span class="count">(last 10 · selected range)</span><span class="count" id="recent-flt"></span></h3>
     <div class="scroll">
       <table><thead><tr>
         <th>ID</th><th>Subject</th><th>L1 → L2</th><th>Status</th><th>Date</th><th>Hrs</th><th>Incidents</th>
@@ -64,6 +70,7 @@
 (function () {
   if (!App.user()) { location.replace('login.html'); return; }
   const E = App.esc;
+  let stageFilter = null;   // pipeline picker: filter the recent hunts table by stage
   function monthKey(d) { return d.slice(0, 7); }
   function lastMonths(n) {
     const out = [], now = new Date();
@@ -102,11 +109,11 @@
 
     // two labeled groups: the current pipeline (never range-filtered) and range-driven activity
     const tiles = [
-      ['Hunts', k.total, 'accent', 'layers', 'sHunts'],
-      ['Finalized', k.finalized, 'ok', 'check', 'sFinalized'],
+      ['Hunts', k.total, 'accent', 'layers', 'sHunts', 'hunts.html'],
+      ['Finalized', k.finalized, 'ok', 'check', 'sFinalized', 'hunts.html#st=finalized'],
       ['Final (3+ runs)', k.mature, 'ok', 'star', 'sMature'],
-      ['Refining', k.refining, 'warn', 'pencil', 'sRefining'],
-      ['Proposal', k.proposal, '', 'plus', 'sProposal'],
+      ['Refining', k.refining, 'warn', 'pencil', 'sRefining', 'hunts.html#st=refining'],
+      ['Proposal', k.proposal, '', 'plus', 'sProposal', 'hunts.html#st=proposal'],
       ['Completion', k.completionRate + '%', 'accent', 'target', 'sCompletion'],
     ];
     const tilesAct = [
@@ -120,8 +127,9 @@
     ];
     const kpisBox = (el, list) => {
       el.innerHTML = '';
-      list.forEach(([lbl, val, cls, icon, tk], i) => {
-        const d = document.createElement('div');
+      list.forEach(([lbl, val, cls, icon, tk, href], i) => {
+        const d = document.createElement(href ? 'a' : 'div');
+        if (href) d.href = href;
         d.className = 'kpi ' + cls + ' reveal';
         d.style.animationDelay = (i * 40) + 'ms';
         d.innerHTML = `<div class="icon">${App.icon(icon, 18)}</div><div class="num" data-v="${val}">0</div><div class="lbl">${lbl}${App.tip(tk)}</div>`;
@@ -196,8 +204,20 @@
     }).join('');
     document.querySelectorAll('#process .row-item').forEach(el => el.onclick = () => location.href = 'hunts.html#' + el.dataset.id);
 
-    // recent hunts — same range rule as the KPIs
-    const recent = list.filter(h => App.inRange(h, days)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
+    // pipeline picker: click a stage to filter the recent hunts table
+    App.pipeline(document.getElementById('pipeline'), list, k => {
+      stageFilter = stageFilter === k ? null : k;
+      render();
+    }, stageFilter);
+    const stLab = stageFilter && (App.PIPELINE_STAGES.find(x => x.key === stageFilter) || {}).label;
+    document.getElementById('recent-flt').innerHTML = stageFilter
+      ? ` · <b style="color:var(--accent)">${stLab}</b> <a href="#" id="flt-clear" style="color:var(--muted);text-decoration:none" title="Clear stage filter">${App.icon('x', 11)}</a>` : '';
+    const fc = document.getElementById('flt-clear');
+    if (fc) fc.onclick = e => { e.preventDefault(); stageFilter = null; render(); };
+
+    // recent hunts — same range rule as the KPIs (+ optional pipeline stage filter)
+    const inStage = stageFilter ? App.stageFilter(stageFilter) : () => true;
+    const recent = list.filter(h => App.inRange(h, days) && inStage(h)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10);
     document.getElementById('recent').innerHTML = recent.map(h =>
       `<tr data-id="${E(h.id)}">
         <td class="mono">${E(h.id)}</td><td>${E(h.subject)}</td>

@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 <script src="js/data-embed.js"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -130,10 +130,10 @@
     document.getElementById('ns-count').textContent = '(' + sess.length + ')';
     document.getElementById('backlog-list').innerHTML =
       back.map((h, i) => item(h, false).replace('class="row-item"', `class="row-item" style="animation-delay:${i * 35}ms"`)).join('')
-      || '<div class="sub" style="color:var(--muted);padding:12px">No hunts in backlog for this filter.</div>';
+      || `<div class="empty">${App.icon('layers', 22)}<div><b>Nothing in the backlog for this filter.</b><div class="sub" style="font-size:12px">Widen the scope in the topbar, or propose a new hunt from the New Hunt page.</div></div></div>`;
     document.getElementById('session-list').innerHTML =
       sess.map((h, i) => item(h, true).replace('class="row-item"', `class="row-item" style="animation-delay:${i * 35}ms"`)).join('')
-      || '<div style="color:var(--muted);padding:12px">Session queue is empty — shuffle hunts in.</div>';
+      || `<div class="empty">${App.icon('shuffle', 22)}<div><b>Session queue is empty.</b><div class="sub" style="font-size:12px">Press Shuffle — never-run hunts are offered first, then the oldest last run.</div></div></div>`;
     if (!canShuffle()) { document.getElementById('shuffle').disabled = true; document.getElementById('all').disabled = true; document.getElementById('clear').disabled = true; }
     wireActions();
   }

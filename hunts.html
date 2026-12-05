@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){try{var u=JSON.parse(localStorage.getItem("huntflow_ui")||"{}")||{},r=document.documentElement;r.dataset.theme=u.theme||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");if(u.accent)r.dataset.accent=u.accent}catch(e){}})();</script>
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 <script src="js/data-embed.js"></script>
 <script src="js/refs-base.js"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </head>
 <body>
 <main class="wrap page">
@@ -360,7 +360,14 @@
     }
   }
   App.seed().then(() => {
-    App.chrome(); render(); App.onchange(render);
+    App.chrome();
+    // drill-down link from a KPI tile or pipeline stage: hunts.html#st=<status>
+    if (location.hash.indexOf('#st=') === 0) {
+      const st = decodeURIComponent(location.hash.slice(4));
+      const sel = document.getElementById('f-st');
+      if ([...sel.options].some(o => o.value === st)) sel.value = st;
+    }
+    render(); App.onchange(render);
     ['q', 'f-l1', 'f-st'].forEach(id => document.getElementById(id).addEventListener('input', render));
   });
 })();

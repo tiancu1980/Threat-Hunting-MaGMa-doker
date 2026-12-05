@@ -67,7 +67,7 @@ mostly live in **Admin** (and the dashboards):
 5. **Data** — export everything as one JSON file (backup — **it contains
    password hashes, keep it somewhere secure**), import to restore, or
    **Reset to factory state** (wipes the container's database: back to
-   admin/admin, DEMO, 57 new hunts).
+   admin/admin, ACME, 57 new hunts).
 
 You can also open any analyst/manager/sdm/sales page yourself (e.g. to
 inspect a dashboard or approve a hunt).

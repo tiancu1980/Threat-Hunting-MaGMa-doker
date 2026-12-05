@@ -18,7 +18,7 @@
     'huntflow_migrated2', 'huntflow_migrated3', 'huntflow_plugins',
   ];
   // the version baked into this build — compared with the GitHub latest release (topbar notice)
-  const APP_VERSION = '1.2.3';
+  const APP_VERSION = '1.3.0';
   const GH_REPO = 'tiancu1980/Threat-Hunting-MaGMa-doker';
   let onDataWrite = null;      // chrome() installs the ~300 ms debounced push
   let lastPushed = null;       // last successful snapshot — conflict detection
@@ -43,7 +43,11 @@
   function tenants() {
     let t = get(LS.tenants, null);
     // demo is seeded once on first run only — after that it is a normal, deletable tenant
-    if (!t) { t = [{ id: 'demo', name: 'DEMO' }]; set(LS.tenants, t); }
+    if (!t) { t = [{ id: 'demo', name: 'ACME' }]; set(LS.tenants, t); }
+    // one-time rename: the example tenant was called DEMO before 2026-12-05
+    let renamed = false;
+    t.forEach(x => { if (x && x.id === 'demo' && x.name === 'DEMO') { x.name = 'ACME'; renamed = true; } });
+    if (renamed) { t = t.filter((x, i) => t.findIndex(y => y.id === x.id) === i); set(LS.tenants, t); }
     return t;
   }
   // Per-customer SLA: hunt level (T1-T4), scheduled recurrence, max concurrent hunts,
@@ -145,7 +149,7 @@
     const id = localStorage.getItem(LS.tenant) || 'demo';
     return ts.some(t => t.id === id) ? id : (ts[0] ? ts[0].id : 'demo');
   }
-  function tenantName() { const t = tenants().find(x => x.id === tenant()); return t ? t.name : 'DEMO'; }
+  function tenantName() { const t = tenants().find(x => x.id === tenant()); return t ? t.name : 'ACME'; }
   function role() { return userRole(); }
   function rangeDays() { return parseInt(localStorage.getItem(LS.range) || '365', 10); }
 
@@ -927,6 +931,27 @@
     document.addEventListener('click', e => { if (!navEl.contains(e.target)) navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') navEl.querySelectorAll('.navmenu.open').forEach(m => m.classList.remove('open')); });
 
+    // first-visit coach hint: one dismissible line per role, stored per browser
+    (function hints() {
+      const HINTS = {
+        admin: 'Admin — manage customers, users, branding and data from the Admin page.',
+        manager: 'Manager — approve proposals, send mature hunts to the SOC and track SLA from this dashboard.',
+        analyst: 'Analyst — your work happens in the Backlog: shuffle hunts into a session, then run them.',
+        sdm: 'SDM — this dashboard covers your assigned customers; proposals go through the manager.',
+        sales: 'Sales — build the offer in the Sales view and price it with the Calculator.',
+      };
+      const r = role();
+      if (!HINTS[r]) return;
+      const seen = get('huntflow_hints', {});
+      if (seen[r]) return;
+      const b = document.createElement('div');
+      b.className = 'hintbar reveal';
+      b.innerHTML = icon('compass', 14) + '<span>' + HINTS[r] + '</span>' +
+        '<button class="iconbtn" title="Dismiss">' + icon('x', 12) + '</button>';
+      document.body.insertBefore(b, document.body.children[2] || null);
+      b.querySelector('button').onclick = () => { seen[r] = 1; set('huntflow_hints', seen); b.remove(); };
+    })();
+
     // every card heading gets its 3D badge icon (keyword → icon; unmatched headings stay plain)
     const headIcons = () => {
       const MAP = [
@@ -1025,6 +1050,29 @@
   };
   function icon(name, s) {
     return `<svg width="${s || 16}" height="${s || 16}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  }
+
+  // ---------- pipeline stage flow: the hunting program at a glance ----------
+  // Idea → Approve → Hunt → Final → SOC. Counts come from the passed hunt list;
+  // a stage with hunts is "on" (accent glow), the picked one gets the strong ring.
+  const PIPELINE_STAGES = [
+    { key: 'new', label: 'Idea', icon: 'star', desc: 'Hunt ideas — not started yet' },
+    { key: 'proposal', label: 'Approve', icon: 'check', desc: 'Proposals awaiting manager approval' },
+    { key: 'refining', label: 'Hunt', icon: 'refresh', desc: 'Hunts being executed right now' },
+    { key: 'finalized', label: 'Final', icon: 'save', desc: 'Documented and completed runs' },
+    { key: 'soc', label: 'SOC', icon: 'radio', desc: 'Mature hunts handed over as live detections' },
+  ];
+  function pipeline(el, list, onPick, activeKey) {
+    const n = k => k === 'soc' ? list.filter(h => h.socSent).length : list.filter(h => h.status === k).length;
+    el.innerHTML = PIPELINE_STAGES.map((s, i) =>
+      (i ? '<span class="parrow">' + icon('arrow-right', 14) + '</span>' : '') +
+      `<button type="button" class="pstage ${n(s.key) ? 'on' : ''} ${activeKey === s.key ? 'cur' : ''}" data-stage="${s.key}" title="${s.desc}">
+        <span class="pic">${icon(s.icon, 15)}</span><span class="plb">${s.label}</span><span class="pn">${n(s.key)}</span></button>`).join('');
+    el.querySelectorAll('.pstage').forEach(b => b.onclick = () => onPick && onPick(b.dataset.stage));
+  }
+  // stage key → predicate for filtering a hunt list with the pipeline picker
+  function stageFilter(key) {
+    return key === 'soc' ? h => !!h.socSent : h => h.status === key;
   }
 
   // inline SVG sparkline (values → line + area), for KPI trend chips
@@ -1195,6 +1243,7 @@
     nextHuntId, accessibleTenants, groupPortfolio, cloneHunt,
     kpis, kri, inRange, maturity, isMature, autoMature, APP_VERSION, nav, onchange, chrome, countUp, esc,
     spark, icon, assignments, runsPerMonth: RUNS_PER_MONTH,
+    pipeline, stageFilter, PIPELINE_STAGES,
     loadBrand,
     put: (k, v) => set(k, v),      // write a data key to the local cache (auto-pushed to the server)
     dataKeys: () => DATA_KEYS.slice(),

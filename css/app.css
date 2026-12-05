@@ -4,7 +4,7 @@
 :root {
   --bg: #0a0e14; --surface: #111722; --surface2: #1a2330; --surface3: #212c3d;
   --border: #243040; --border-strong: #32415a;
-  --text: #e6ebf2; --muted: #8b95a5;
+  --text: #e6ebf2; --muted: #96a0b0;
   --accent: #38bdf8; --accent-2: #a78bfa; --on-accent: #06121c;
   --success: #34d399; --warn: #f5b544; --danger: #f87171; --violet: #a78bfa;
   --radius: 12px; --radius-sm: 8px;
@@ -18,7 +18,7 @@
 html[data-theme="light"] {
   --bg: #f3f6fa; --surface: #ffffff; --surface2: #edf1f7; --surface3: #e3e9f2;
   --border: #d9e1ec; --border-strong: #c2cddd;
-  --text: #17202e; --muted: #5a6a7d; --on-accent: #ffffff;
+  --text: #17202e; --muted: #55657a; --on-accent: #ffffff;
   --shadow-sm: 0 1px 2px rgba(23,32,46,.06), 0 2px 8px rgba(23,32,46,.05);
   --shadow: 0 4px 12px rgba(23,32,46,.08), 0 14px 36px rgba(23,32,46,.10);
 }
@@ -27,7 +27,7 @@ html[data-theme="light"] {
   html:not([data-theme]) {
     --bg: #f3f6fa; --surface: #ffffff; --surface2: #edf1f7; --surface3: #e3e9f2;
     --border: #d9e1ec; --border-strong: #c2cddd;
-    --text: #17202e; --muted: #5a6a7d; --on-accent: #ffffff;
+    --text: #17202e; --muted: #55657a; --on-accent: #ffffff;
     --shadow-sm: 0 1px 2px rgba(23,32,46,.06), 0 2px 8px rgba(23,32,46,.05);
     --shadow: 0 4px 12px rgba(23,32,46,.08), 0 14px 36px rgba(23,32,46,.10);
   }
@@ -450,6 +450,44 @@ nav .navdrop a:hover svg { transform: translateX(2px); }
 /* icon buttons get a gentle tilt on hover */
 .iconbtn:hover svg { transform: rotate(-8deg) scale(1.1); }
 
+/* ---------- v1.3.0 readability / modern-look pass ---------- */
+/* hunting pipeline stage flow (dashboard + manager) */
+.pipeline { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.pstage {
+  flex: 1 1 120px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--text); font: inherit; text-align: left;
+  transition: transform var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.pstage:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow); }
+.pstage .pic { display: inline-flex; color: var(--muted); }
+.pstage .plb { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pstage .pn { margin-left: auto; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pstage.on .pic { color: var(--accent); } .pstage.on .pn { color: var(--accent); }
+.pstage.cur { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.pstage.cur .plb { color: var(--accent); }
+.parrow { display: inline-flex; align-items: center; color: var(--muted); opacity: .6; }
+/* clickable KPI drill-downs */
+a.kpi { display: block; color: inherit; text-decoration: none; position: relative; }
+a.kpi::after { content: '→'; position: absolute; top: 10px; right: 12px; color: var(--accent); font-weight: 700; opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+a.kpi:hover::after, a.kpi:focus-visible::after { opacity: 1; }
+/* empty states: a quiet block with icon + guidance instead of a bare one-liner */
+.empty {
+  display: flex; align-items: center; gap: 14px; padding: 22px 16px; margin: 4px 0;
+  border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text);
+}
+.empty svg { color: var(--accent); flex-shrink: 0; }
+/* first-visit hint bar (one per role, dismissible) */
+.hintbar {
+  display: flex; align-items: center; gap: 10px; margin: 12px auto 0; max-width: 1352px; width: calc(100% - 48px);
+  padding: 10px 14px; border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  color: var(--text); font-size: 13px; animation: fadeUp .3s var(--ease) both;
+}
+.hintbar svg { color: var(--accent); flex-shrink: 0; }
+.hintbar span { flex: 1; }
+/* tabular figures keep table columns aligned */
+tbody td { font-variant-numeric: tabular-nums; }
 /* ---------- Reduced motion: everything lands instantly ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
